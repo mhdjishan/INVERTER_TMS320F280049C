@@ -70,8 +70,6 @@
 #define INV_PWM2_L_GPIO             3
 #define INV_PWM2_L_GPIO_PIN_CONFIG  GPIO_3_EPWM2B
 
-#define ADC_SOC_TRIG		     ADC_TRIGGER_EPWM1_SOCA
-
 //
 //1.Inverter Output Ac current sense
 //
@@ -97,13 +95,13 @@
 //
 //3.Mains ac voltage sense
 //
-#define INV_Mains_ADC_MODULE         ADCB_BASE
-#define INV_Mains_ADC_SOC_NO_1       ADC_SOC_NUMBER0
-#define INV_Mains_ADC_SOC_NO_2       ADC_SOC_NUMBER1
-#define INV_Mains_ADC_PIN            ADC_CH_ADCIN6
-#define INV_Mains_ADC_TRIG_SOURCE    ADC_TRIGGER_EPWM1_SOCA
-#define INV_Mains_ADC_ACQPS_SYS_CLKS  50
-#define INV_Mains_ADCRESULTREGBASE   ADCBRESULT_BASE
+#define INV_MAINS_ADC_MODULE         ADCB_BASE
+#define INV_MAINS_ADC_SOC_NO_1       ADC_SOC_NUMBER0
+#define INV_MAINS_ADC_SOC_NO_2       ADC_SOC_NUMBER1
+#define INV_MAINS_ADC_PIN            ADC_CH_ADCIN6
+#define INV_MAINS_ADC_TRIG_SOURCE    ADC_TRIGGER_EPWM1_SOCA
+#define INV_MAINS_ADC_ACQPS_SYS_CLKS  50
+#define INV_MAINS_ADCRESULTREGBASE   ADCBRESULT_BASE
 
 //
 //4.DC voltage sense 
@@ -127,18 +125,6 @@
 #define INV_DCI_ADC_ACQPS_SYS_CLKS  50
 #define INV_DCI_ADCRESULTREGBASE   ADCBRESULT_BASE
 
-//
-//default
-#define II_ADC_BASE          	 ADCA_BASE
-#define II_ADCRESULT_BASE    	 ADCARESULT_BASE
-#define II_ADC_PIN           	 ADC_CH_ADCIN4
-#define II_ADC_TRIG_SOURCE   	 ADC_SOC_TRIG
-
-#define II_1_ADC_SOC_NO        	 ADC_SOC_NUMBER0
-#define II_2_ADC_SOC_NO        	 ADC_SOC_NUMBER1
-#define II_3_ADC_SOC_NO       	 ADC_SOC_NUMBER2
-#define II_4_ADC_SOC_NO        	 ADC_SOC_NUMBER3
-
 #define II_SENSE_CMPSS_BASE             	CMPSS1_BASE
 #define II_SENSE_CMPSS_ASYSCTRL_CMPHPMUX	ASYSCTL_CMPHPMUX_SELECT_1
 #define II_SENSE_CMPSS_ASYSCTRL_CMPLPMUX	ASYSCTL_CMPLPMUX_SELECT_1
@@ -146,24 +132,6 @@
 
 #define II_SENSE_XBAR_MUX               XBAR_MUX00
 #define II_SENSE_XBAR_MUX_VAL           XBAR_EPWM_MUX00_CMPSS1_CTRIPH_OR_L
-
-#define VO_ADC_BASE           	 ADCA_BASE
-#define VO_ADCRESULT_BASE    	 ADCARESULT_BASE
-#define VO_ADC_SOC_NO         	 ADC_SOC_NUMBER4
-#define VO_ADC_PIN            	 ADC_CH_ADCIN6
-#define VO_ADC_TRIG_SOURCE    	 ADC_SOC_TRIG
-
-#define VBUS_ADC_BASE            ADCA_BASE
-#define VBUS_ADCRESULT_BASE      ADCARESULT_BASE
-#define VBUS_ADC_SOC_NO          ADC_SOC_NUMBER5
-#define VBUS_ADC_PIN             ADC_CH_ADCIN5
-#define VBUS_ADC_TRIG_SOURCE     ADC_SOC_TRIG
-
-#define I_DC_ADC_BASE            ADCA_BASE
-#define I_DC_ADCRESULT_BASE      ADCARESULT_BASE
-#define I_DC_ADC_SOC_NO          ADC_SOC_NUMBER6
-#define I_DC_ADC_PIN             ADC_CH_ADCIN3
-#define I_DC_ADC_TRIG_SOURCE     ADC_SOC_TRIG
 
 #define INV_ISR_TRIG_PWM_BASE  	 		EPWM1_BASE
 #define INV_ISR		                	INT_EPWM1
@@ -183,16 +151,6 @@
 #define GPIO_LED1_CLEAR             GPIO_GPACLEAR_GPIO31
 #define GPIO_LED1_PIN_CONFIG        GPIO_31_GPIO31
 
-#define II_FB1 ADC_readResult(II_ADCRESULT_BASE, II_1_ADC_SOC_NO)
-#define II_FB2 ADC_readResult(II_ADCRESULT_BASE, II_2_ADC_SOC_NO)
-#define II_FB3 ADC_readResult(II_ADCRESULT_BASE, II_3_ADC_SOC_NO)
-#define II_FB4 ADC_readResult(II_ADCRESULT_BASE, II_4_ADC_SOC_NO)
-
-#define VAC_FB  ADC_readResult(VO_ADCRESULT_BASE, VO_ADC_SOC_NO)
-#define VBUS_FB ADC_readResult(VBUS_ADCRESULT_BASE, VBUS_ADC_SOC_NO)
-#define V_DC165_FB ADC_readResult(I_DC_ADCRESULT_BASE, I_DC_ADC_SOC_NO)
-
-#define ACQPS_SYS_CLKS     50
 #define REFERENCE_VDAC     0
 #define REFERENCE_VREF     1
 
@@ -230,52 +188,19 @@ extern float32_t INV_invACV_offset_pu;
 extern float32_t INV_invACI_offset_pu;
 
 extern int16_t i;
-float32_t invIiInst;
-extern float32_t invVoInst;
 
-//
-// Inverter Side Inductor Current Measurement Offset
-//
-extern volatile float32_t invIiOffset;
-//
-// Output current measurement
-//
-extern float32_t invIoInst;
-
-//
-// Output current measurement
-//
-extern volatile float32_t invIoSDOffset;
-extern volatile float32_t invVoOffset, invVoSDOffset;
-
-//
-// Inv DC Bus Voltage Measurement
-//
-extern volatile float32_t invVbusInst;
-extern volatile float32_t invVbusOffset, invVbusSDOffset;
-extern volatile float32_t invVbusAvg;
-extern volatile float32_t invModIndex;
-
-//
-// Peak value of the Ii/ Io current set point
-//
 extern volatile float32_t invIiRef, invIoRef;
 extern volatile float32_t invVoRef;
 
 //
 // Instantaneous Ii, Io reference = invIiRef* Angle
 //
-extern float32_t invIiRefInst, invIoRefInst;
+extern float32_t invIiRefInst;
 
 //
 // Instantaneous Vo reference = invVoRef* Angle
 //
 extern volatile float32_t invVoRefInst;
-
-//
-// DC bus reference
-//
-extern volatile float32_t invVbusRef;
 
 //
 // Voltage Error
@@ -305,15 +230,12 @@ extern float32_t k1;
 //Offset filter coefficient K2: T/(T+0.05)
 extern float32_t k2;
 extern int16_t offsetCalCounter;
-extern float32_t offset165;
-
 //
 // Duty variables for inverter (per unit and compare register values)
 // per unit duty value
 extern float32_t invDutyPU, invDutyPUPrev;
 //
-extern int16_t invDuty, invDutyCompl;
-
+extern int16_t invDuty;
 
 //
 // Flags for clearing trips and closing the loops and the Relay
@@ -381,8 +303,8 @@ interrupt void inverterISR(void);
 
 static inline void Mains_ACVColtage()    // for the mains detation only
 {
-    uint16_t raw_Mains_soc1 = ADC_readResult(INV_Mains_ADCRESULTREGBASE, INV_Mains_ADC_SOC_NO_1);
-    uint16_t raw_Mains_soc2 = ADC_readResult(INV_Mains_ADCRESULTREGBASE, INV_Mains_ADC_SOC_NO_2);
+    uint16_t raw_Mains_soc1 = ADC_readResult(INV_MAINS_ADCRESULTREGBASE, INV_MAINS_ADC_SOC_NO_1);
+    uint16_t raw_Mains_soc2 = ADC_readResult(INV_MAINS_ADCRESULTREGBASE, INV_MAINS_ADC_SOC_NO_2);
     float32_t  avg_raw_Mains = (float32_t)(raw_Mains_soc1 + raw_Mains_soc2) * 0.5f ;
     Mains_raw_pu = avg_raw_Mains * ADC_PU_SCALE_FACTOR;
     INV_Mains_sensed_pu = (Mains_raw_pu - INV_Mains_offset_pu ) * 2.0f ;
@@ -419,21 +341,6 @@ static inline void INV_DCCurrent()
     uint16_t raw_DCI_soc2 = ADC_readResult(INV_DCI_ADCRESULTREGBASE, INV_DCI_ADC_SOC_NO_2); 
     float32_t avg_DCI_raw = (float32_t)(raw_DCI_soc1 + raw_DCI_soc2) * 0.5f;
     INV_DCI_sensed_pu = avg_DCI_raw * ADC_PU_SCALE_FACTOR;
-}
-
-static inline void readCurrVolADCSignals(volatile float32_t *offset,
-                                         volatile float32_t *VBUS_inst,
-                                         volatile float32_t *VBUS_offset,
-                                         volatile float32_t *VO_inst,
-                                         volatile float32_t *II_inst,
-                                         volatile float32_t *II_offset)
-{
-    (*offset) = ((float32_t) (V_DC165_FB))*ADC_PU_SCALE_FACTOR;
-    (*VBUS_inst) = ((float32_t)(VBUS_FB))*ADC_PU_SCALE_FACTOR+(*VBUS_offset);
-
-    (*VO_inst)= (((float32_t)(VAC_FB))*ADC_PU_SCALE_FACTOR - 0.5f)*2.0f;
-    (*II_inst) = (((float32_t) ((II_FB1 + II_FB2 + II_FB3 + II_FB4))*
-                                 ADC_PU_SCALE_FACTOR*0.25f - (*II_offset)))*2.0f;
 }
 
 static inline void detectZeroCrossingClearPWMTrip(uint32_t base1,

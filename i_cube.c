@@ -70,39 +70,14 @@ float32_t INV_Mains_offset_pu;
 float32_t INV_invACV_offset_pu;
 float32_t INV_invACI_offset_pu;
 
-// Inverter Side Inductor Current Measurement
-float32_t invIiInst;
-// Output Voltage measurement
-float32_t invVoInst;
-// Inverter Side Inductor Current Measurement Offset
-volatile float32_t invIiOffset;
-// Output current measurement
-float32_t invIoInst;
-// Output current measurement
-volatile float32_t invIoSDOffset;
-// Output Voltage measurement Offset
-// Vo Offset May not be applicable in real apps as Vo may be present always
-volatile float32_t invVoOffset,invVoSDOffset;
-// Inv DC Bus Voltage Measurement
-volatile float32_t invVbusInst;
-// Inv DC Bus Voltage Measurement Offset
-volatile float32_t invVbusOffset,invVbusSDOffset;
-// Inv Filtered DC bus measurement
-volatile float32_t invVbusAvg;
-// Inv DC Bus measurement by SD Offset
-// Reference variables
-// Inverter modulation index, used for open loop check
-volatile float32_t invModIndex;
 // Peak value of the Ii, Io current set point
 volatile float32_t invIiRef, invIoRef;
 // Peak value of the Vo  set point
 volatile float32_t invVoRef;
 // Instantaneous Ii or Io reference = invIiRef* angle
-float32_t invIiRefInst,invIoRefInst;
+float32_t invIiRefInst;
 // Instantaneous Vo reference = invVoRef* angle
 volatile float32_t invVoRefInst;
-// DC bus reference
-volatile float32_t invVbusRef;
 // Voltage Error
 volatile float32_t voltage_error;
 
@@ -128,7 +103,7 @@ float32_t k1 = 0.998;
 //Offset filter coefficient K2: T/(T+0.05)
 float32_t k2 = 0.001999;
 int16_t offsetCalCounter;
-float32_t offset165;
+
 
 //
 // Duty variables for inverter (per unit and compare register values)
@@ -136,7 +111,7 @@ float32_t offset165;
 float32_t invDutyPU,invDutyPUPrev;
 //
 // duty value written into the PWM register
-int16_t invDuty,invDutyCompl;
+int16_t invDuty;
 
 // Flags for clearing trips and closing the loops and the Relay
 int16_t closeILoopInv,closeVLoopInv, clearInvTrip, rlyConnect;
@@ -267,8 +242,8 @@ void main(void)
     SysCtl_enablePeripheral(SYSCTL_PERIPH_CLK_TBCLKSYNC);  // enable PWM CLK Counting
 
     //
-    // Offset Calibration Routine
-    calibrateOffset(&invIiOffset, k1, k2);
+    // Offset Calibration Routine and set up
+
     // setup protection and trips for the board
     setupBoardProtection( I_TRIP_LIMIT,I_MAX_SENSE);
 
@@ -307,10 +282,9 @@ interrupt void inverterISR(void)
     INV_Out_ACCurrent();
     INV_Out_ACVoltage();
     INV_DCVoltage();
-    
-    readCurrVolADCSignals(&offset165, &invVbusInst, &invVbusOffset, &invVoInst, &invIiInst, &invIiOffset); // vere undaakam
     //
     // Generate the RAMP angle
+    
     RAMPGEN_run(&rgen1);
     
     //
@@ -323,7 +297,7 @@ interrupt void inverterISR(void)
 
         if(closeILoopInv==1)
         {
-            voltage_error = invVoRefInst - invVoInst;
+            voltage_error = invVoRefInst - INV_invACV_sensed_pu;
             
             gv_out = DCL_runDF22_C1(&gv_pr1, voltage_error)
                    + DCL_runDF22_C1(&gv_r3, voltage_error)
@@ -333,9 +307,9 @@ interrupt void inverterISR(void)
             gv_lead_lag_out = DCL_runDF22_C1(&gv_lead_lag, gv_out);
             invIiRefInst = (gv_lead_lag_out);
 
-            gi_out = DCL_runDF22_C1(&gi, (invIiRefInst - invIiInst));
+            gi_out = DCL_runDF22_C1(&gi, (invIiRefInst - INV_invACI_sensed_pu));
 
-            invDutyPU = (gi_out + invVoInst) / invVbusInst;
+            invDutyPU = (gi_out + INV_invACV_sensed_pu) / INV_DCV_sensed_pu;
             invDutyPU = (invDutyPU > (float32_t)(0.98)) ? (float32_t)(0.98) : invDutyPU;
             invDutyPU = (invDutyPU < (float32_t)(-0.98)) ? (float32_t)(-0.98) : invDutyPU;
         }
@@ -343,21 +317,16 @@ interrupt void inverterISR(void)
         {
             invDutyPU = 0;
         }
-
-    //-------------------------------------------------------------------------
-    // PWM Driver for the inverter
-    //-------------------------------------------------------------------------
-
     updateInverterPWM(INV_PWM1_BASE,INV_PWM2_BASE, invDutyPU);
 
     invDutyPUPrev = invDutyPU;
-    guiVbus = invVbusInst * VDCBUS_MAX_SENSE; 
-    guiVo = invVoInst * VAC_MAX_SENSE;
-    guiIi = invIiInst*I_MAX_SENSE;
+    guiVbus = INV_DCV_sensed_pu * VDCBUS_MAX_SENSE; 
+    guiVo = INV_invACV_sensed_pu * VAC_MAX_SENSE;
+    guiIi = INV_invACI_sensed_pu*I_MAX_SENSE;
     //
     // Calculate RMS input voltage and input frequency
-    sine_mains.i = invIiInst;
-    sine_mains.v = invVoInst;
+    sine_mains.i = INV_invACI_sensed_pu;
+    sine_mains.v = INV_invACV_sensed_pu;
     POWER_MEAS_SINE_ANALYZER_run(&sine_mains);
     guiIrms = sine_mains.iRms*I_MAX_SENSE;
     guiVrms = sine_mains.vRms*VAC_MAX_SENSE;
@@ -511,25 +480,11 @@ void initGlobalVariables(void)
     guiFreqAvg = 0;
     guiVema = 0;
     // Variable initialization
-    invIiInst = 0;
-    invIiOffset = 0;
-    invIoInst = 0;
-    invIoSDOffset = 0;
-    invVoInst = 0;
-    invVoOffset = 0.5f;
-    invVoSDOffset = 0;
-    invVbusInst = 0;
-    invVbusOffset = 0;
-    invVbusAvg = 0;
-    invVbusSDOffset = 0;
-    invModIndex = 0;
     invIiRef = 0;
     invIoRef = 0;
-    invIoRefInst = 0;
     invVoRef = 0;
     invIiRefInst = 0;
     invVoRefInst = 0;
-    invVbusRef = 0;
     offsetCalCounter = 0;
     invDutyPU = 0;
     invDuty = 0;
@@ -669,8 +624,8 @@ void calibrateOffset(volatile float32_t *II_offset, float32_t k1, float32_t k2)
         {
             if(offsetCalCounter>1000)
             {
-                (*II_offset) = k1* (*II_offset) +
-                     k2*(II_FB1+II_FB2+II_FB3+II_FB4)*0.25f*ADC_PU_SCALE_FACTOR;
+                // (*II_offset) = k1* (*II_offset) +
+                //      k2*(II_FB1+II_FB2+II_FB3+II_FB4)*0.25f*ADC_PU_SCALE_FACTOR;
             }
             EPWM_clearEventTriggerInterruptFlag(INV_ISR_TRIG_PWM_BASE);
             offsetCalCounter++;
@@ -816,32 +771,65 @@ void setupInverterPWM(uint32_t base1, uint32_t base2, uint16_t pwm_period_ticks,
 
 void setupADC(void)
 {
+    ADC_setVREF(ADCA_BASE, ADC_REFERENCE_INTERNAL, ADC_REFERENCE_3_3V);
+    ADC_setVREF(ADCB_BASE, ADC_REFERENCE_INTERNAL, ADC_REFERENCE_3_3V);
+    ADC_setVREF(ADCC_BASE, ADC_REFERENCE_INTERNAL, ADC_REFERENCE_3_3V);
+    //
+    //Set ADCCLK divider to /2.
+    //
     ADC_setPrescaler(ADCA_BASE, ADC_CLK_DIV_2_0);
+    ADC_setPrescaler(ADCB_BASE, ADC_CLK_DIV_2_0);
 
-    ASysCtl_setAnalogReferenceInternal(ASYSCTL_VREFHIA);
-
-    //power up the ADC
     ADC_enableConverter(ADCA_BASE);
+    ADC_enableConverter(ADCB_BASE);
 
-    //delay for > 1ms to allow ADC time to power up
-    // for(i = 0; i < 1000; i++){
-    // asm("   RPT#255 || NOP");}
     DEVICE_DELAY_US(1000);
-    
-    ADC_setupSOC(II_ADC_BASE, II_1_ADC_SOC_NO, II_ADC_TRIG_SOURCE,
-                 II_ADC_PIN, ACQPS_SYS_CLKS);
-    ADC_setupSOC(II_ADC_BASE, II_2_ADC_SOC_NO, II_ADC_TRIG_SOURCE,
-                 II_ADC_PIN, ACQPS_SYS_CLKS);
-    ADC_setupSOC(II_ADC_BASE, II_3_ADC_SOC_NO, II_ADC_TRIG_SOURCE,
-                 II_ADC_PIN, ACQPS_SYS_CLKS);
-    ADC_setupSOC(II_ADC_BASE, II_4_ADC_SOC_NO, II_ADC_TRIG_SOURCE,
-                 II_ADC_PIN, ACQPS_SYS_CLKS);
-    ADC_setupSOC(VO_ADC_BASE, VO_ADC_SOC_NO, VO_ADC_TRIG_SOURCE,
-                 VO_ADC_PIN, ACQPS_SYS_CLKS);
-    ADC_setupSOC(VBUS_ADC_BASE, VBUS_ADC_SOC_NO, VBUS_ADC_TRIG_SOURCE,
-                 VBUS_ADC_PIN, ACQPS_SYS_CLKS);
-    ADC_setupSOC(I_DC_ADC_BASE, I_DC_ADC_SOC_NO, I_DC_ADC_TRIG_SOURCE,
-                 I_DC_ADC_PIN, ACQPS_SYS_CLKS);
+
+    //
+    //Setup conversion on ADC 
+    //1.output ac current
+    //
+    ADC_setupSOC(INV_invACI_ADC_MODULE, INV_invACI_ADC_SOC_NO_1,
+                 INV_invACI_ADC_TRIG_SOURCE,
+                 INV_invACI_ADC_PIN, INV_invACI_ADC_ACQPS_SYS_CLKS);
+    ADC_setupSOC(INV_invACI_ADC_MODULE, INV_invACI_ADC_SOC_NO_2,
+                 INV_invACI_ADC_TRIG_SOURCE,
+                 INV_invACI_ADC_PIN, INV_invACI_ADC_ACQPS_SYS_CLKS);
+    //
+    //2.output ac voltage
+    //
+    ADC_setupSOC(INV_invACV_ADC_MODULE, INV_invACV_ADC_SOC_NO_1,
+                 INV_invACV_ADC_TRIG_SOURCE,
+                 INV_invACV_ADC_PIN, INV_invACV_ADC_ACQPS_SYS_CLKS);
+    ADC_setupSOC(INV_invACV_ADC_MODULE, INV_invACV_ADC_SOC_NO_2,
+                 INV_invACV_ADC_TRIG_SOURCE,
+                 INV_invACV_ADC_PIN, INV_invACV_ADC_ACQPS_SYS_CLKS);
+
+    //3. mains ac voltage
+    ADC_setupSOC(INV_MAINS_ADC_MODULE, INV_MAINS_ADC_SOC_NO_1,
+                 INV_MAINS_ADC_TRIG_SOURCE,
+                 INV_MAINS_ADC_PIN, INV_MAINS_ADC_ACQPS_SYS_CLKS);
+    ADC_setupSOC(INV_MAINS_ADC_MODULE, INV_MAINS_ADC_SOC_NO_2,
+                 INV_MAINS_ADC_TRIG_SOURCE,
+                 INV_MAINS_ADC_PIN, INV_MAINS_ADC_ACQPS_SYS_CLKS);
+    //
+    //4.DC voltage sense
+    //
+    ADC_setupSOC(INV_DCV_ADC_MODULE, INV_DCV_ADC_SOC_NO_1,
+                 INV_DCV_ADC_TRIG_SOURCE,
+                 INV_DCV_ADC_PIN, INV_DCV_ADC_ACQPS_SYS_CLKS);
+    ADC_setupSOC(INV_DCV_ADC_MODULE, INV_DCV_ADC_SOC_NO_2,
+                 INV_DCV_ADC_TRIG_SOURCE,
+                 INV_DCV_ADC_PIN, INV_DCV_ADC_ACQPS_SYS_CLKS);
+    //
+    //5.DC current sense
+    //
+    ADC_setupSOC(INV_DCI_ADC_MODULE, INV_DCI_ADC_SOC_NO_1,
+                 INV_DCI_ADC_TRIG_SOURCE,
+                 INV_DCI_ADC_PIN, INV_DCI_ADC_ACQPS_SYS_CLKS);
+    ADC_setupSOC(INV_DCI_ADC_MODULE, INV_DCI_ADC_SOC_NO_2,
+                 INV_DCI_ADC_TRIG_SOURCE,
+                 INV_DCI_ADC_PIN, INV_DCI_ADC_ACQPS_SYS_CLKS);
 }
 
 void setupProfilingGPIO(void)
