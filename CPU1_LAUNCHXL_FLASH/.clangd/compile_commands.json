@@ -1,0 +1,37 @@
+[
+   {
+      "directory" : "C:/Users/Intern 3/workspace_ccstheia/I cube/CPU1_LAUNCHXL_FLASH",
+      "command"   : "clang++ -I\"C:/Users/Intern 3/workspace_ccstheia/I cube\" -I\"C:/ti/C2000Ware_26_01_00_00\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/device\" -I\"C:/ti/C2000Ware_26_01_00_00/driverlib/f28004x/driverlib/\" -I\"C:/ti/ccs2041/ccs/tools/compiler/ti-cgt-c2000_22.6.3.LTS/include\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/utilities\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/spll\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/power_measurement\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/DCL\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/utilities/rampgen\" -DDEBUG -D_LAUNCHXL_F280049C -D_FLASH -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/CPU1_LAUNCHXL_FLASH/syscfg\" -DF28004x=1 -xc",
+      "file"      : "C:/Users/Intern 3/workspace_ccstheia/I cube/device/device.c"
+   },
+   {
+      "directory" : "C:/Users/Intern 3/workspace_ccstheia/I cube/CPU1_LAUNCHXL_FLASH",
+      "command"   : "clang++ -I\"C:/Users/Intern 3/workspace_ccstheia/I cube\" -I\"C:/ti/C2000Ware_26_01_00_00\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/device\" -I\"C:/ti/C2000Ware_26_01_00_00/driverlib/f28004x/driverlib/\" -I\"C:/ti/ccs2041/ccs/tools/compiler/ti-cgt-c2000_22.6.3.LTS/include\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/utilities\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/spll\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/power_measurement\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/DCL\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/utilities/rampgen\" -DDEBUG -D_LAUNCHXL_F280049C -D_FLASH -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/CPU1_LAUNCHXL_FLASH/syscfg\" -DF28004x=1",
+      "file"      : "C:/Users/Intern 3/workspace_ccstheia/I cube/device/f28004x_codestartbranch.asm"
+   },
+   {
+      "directory" : "C:/Users/Intern 3/workspace_ccstheia/I cube/CPU1_LAUNCHXL_FLASH",
+      "command"   : "clang++ -I\"C:/Users/Intern 3/workspace_ccstheia/I cube\" -I\"C:/ti/C2000Ware_26_01_00_00\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/device\" -I\"C:/ti/C2000Ware_26_01_00_00/driverlib/f28004x/driverlib/\" -I\"C:/ti/ccs2041/ccs/tools/compiler/ti-cgt-c2000_22.6.3.LTS/include\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/utilities\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/spll\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/power_measurement\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/DCL\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/utilities/rampgen\" -DDEBUG -D_LAUNCHXL_F280049C -D_FLASH -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/CPU1_LAUNCHXL_FLASH/syscfg\" -DF28004x=1",
+      "file"      : "C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/DCL/source/DCL_DF22_C1.asm"
+   },
+   {
+      "directory" : "C:/Users/Intern 3/workspace_ccstheia/I cube/CPU1_LAUNCHXL_FLASH",
+      "command"   : "clang++ -I\"C:/Users/Intern 3/workspace_ccstheia/I cube\" -I\"C:/ti/C2000Ware_26_01_00_00\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/device\" -I\"C:/ti/C2000Ware_26_01_00_00/driverlib/f28004x/driverlib/\" -I\"C:/ti/ccs2041/ccs/tools/compiler/ti-cgt-c2000_22.6.3.LTS/include\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/utilities\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/spll\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/power_measurement\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/DCL\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/utilities/rampgen\" -DDEBUG -D_LAUNCHXL_F280049C -D_FLASH -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/CPU1_LAUNCHXL_FLASH/syscfg\" -DF28004x=1",
+      "file"      : "C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/DCL/source/DCL_PI_C4.asm"
+   },
+   {
+      "directory" : "C:/Users/Intern 3/workspace_ccstheia/I cube/CPU1_LAUNCHXL_FLASH",
+      "command"   : "clang++ -I\"C:/Users/Intern 3/workspace_ccstheia/I cube\" -I\"C:/ti/C2000Ware_26_01_00_00\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/device\" -I\"C:/ti/C2000Ware_26_01_00_00/driverlib/f28004x/driverlib/\" -I\"C:/ti/ccs2041/ccs/tools/compiler/ti-cgt-c2000_22.6.3.LTS/include\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/utilities\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/spll\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/power_measurement\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/DCL\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/utilities/rampgen\" -DDEBUG -D_LAUNCHXL_F280049C -D_FLASH -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/CPU1_LAUNCHXL_FLASH/syscfg\" -DF28004x=1 -xc",
+      "file"      : "C:/Users/Intern 3/workspace_ccstheia/I cube/i_cube.c"
+   },
+   {
+      "directory" : "C:/Users/Intern 3/workspace_ccstheia/I cube/CPU1_LAUNCHXL_FLASH",
+      "command"   : "clang++ -I\"C:/Users/Intern 3/workspace_ccstheia/I cube\" -I\"C:/ti/C2000Ware_26_01_00_00\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/device\" -I\"C:/ti/C2000Ware_26_01_00_00/driverlib/f28004x/driverlib/\" -I\"C:/ti/ccs2041/ccs/tools/compiler/ti-cgt-c2000_22.6.3.LTS/include\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/utilities\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/spll\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/power_measurement\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/DCL\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/utilities/rampgen\" -DDEBUG -D_LAUNCHXL_F280049C -D_FLASH -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/CPU1_LAUNCHXL_FLASH/syscfg\" -DF28004x=1 -xc",
+      "file"      : "C:/Users/Intern 3/workspace_ccstheia/I cube/CPU1_LAUNCHXL_FLASH/syscfg/board.c"
+   },
+   {
+      "directory" : "C:/Users/Intern 3/workspace_ccstheia/I cube/CPU1_LAUNCHXL_FLASH",
+      "command"   : "clang++ -I\"C:/Users/Intern 3/workspace_ccstheia/I cube\" -I\"C:/ti/C2000Ware_26_01_00_00\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/device\" -I\"C:/ti/C2000Ware_26_01_00_00/driverlib/f28004x/driverlib/\" -I\"C:/ti/ccs2041/ccs/tools/compiler/ti-cgt-c2000_22.6.3.LTS/include\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/utilities\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/spll\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/power_measurement\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/DCL\" -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/utilities/rampgen\" -DDEBUG -D_LAUNCHXL_F280049C -D_FLASH -I\"C:/Users/Intern 3/workspace_ccstheia/I cube/CPU1_LAUNCHXL_FLASH/syscfg\" -DF28004x=1 -xc",
+      "file"      : "C:/Users/Intern 3/workspace_ccstheia/I cube/CPU1_LAUNCHXL_FLASH/syscfg/c2000ware_libraries.c"
+   }
+]

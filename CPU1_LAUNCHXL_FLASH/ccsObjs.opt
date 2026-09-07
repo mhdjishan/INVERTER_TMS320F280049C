@@ -1,0 +1,11 @@
+"./syscfg/board.obj"
+"./syscfg/c2000ware_libraries.obj"
+"./i_cube.obj"
+"./device/device.obj"
+"./device/f28004x_codestartbranch.obj"
+"./libraries/DCL/source/DCL_DF22_C1.obj"
+"./libraries/DCL/source/DCL_PI_C4.obj"
+"../28004x_generic_flash_lnk.cmd"
+"C:/ti/C2000Ware_26_01_00_00/driverlib/f28004x/driverlib/ccs/Debug/driverlib.lib"
+-lc2000ware_libraries.cmd.genlibs
+-llibc.a
