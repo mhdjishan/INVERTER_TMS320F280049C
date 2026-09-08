@@ -15,11 +15,13 @@
 #define INV_PWM_PERIOD (PWMSYSCLOCK_FREQ)/(INV_PWM_SWITCHING_FREQUENCY)
 #define INV_DEADBAND_PWM_COUNT (int)((float)INV_DEADBAND_US*(float)PWMSYSCLOCK_FREQ*(float)0.000001)
 
-#define VAC_MAX_SENSE 620.152
-#define VDCBUS_MAX_SENSE 620.152
+#define VAC_MAX_SENSE 339.89
+#define VDCBUS_MAX_SENSE 13.1
+#define VDCBUS_MIN 10.0
+#define VDCBUS_MAX 13.4
 #define I_MAX_SENSE 15.6
-#define I_TRIP_LIMIT 10
-#define VAC_TYPICAL 220
+#define I_TRIP_LIMIT 10.0
+#define VAC_TYPICAL 220.0
 
 #define AC_FREQ 50
 #define UNIVERSAL_GRID_MAX_VRMS 230
@@ -109,7 +111,7 @@
 #define INV_DCV_ADC_MODULE         ADCB_BASE
 #define INV_DCV_ADC_SOC_NO_1       ADC_SOC_NUMBER2
 #define INV_DCV_ADC_SOC_NO_2       ADC_SOC_NUMBER3
-#define INV_DCV_ADC_PIN            ADC_CH_ADCIN5
+#define INV_DCV_ADC_PIN            ADC_CH_ADCIN1
 #define INV_DCV_ADC_TRIG_SOURCE    ADC_TRIGGER_EPWM1_SOCA
 #define INV_DCV_ADC_ACQPS_SYS_CLKS  25
 #define INV_DCV_ADCRESULTREGBASE   ADCBRESULT_BASE
@@ -120,7 +122,7 @@
 #define INV_DCI_ADC_MODULE         ADCB_BASE
 #define INV_DCI_ADC_SOC_NO_1       ADC_SOC_NUMBER4
 #define INV_DCI_ADC_SOC_NO_2       ADC_SOC_NUMBER5
-#define INV_DCI_ADC_PIN            ADC_CH_ADCIN4
+#define INV_DCI_ADC_PIN            ADC_CH_ADCIN2
 #define INV_DCI_ADC_TRIG_SOURCE    ADC_TRIGGER_EPWM1_SOCA
 #define INV_DCI_ADC_ACQPS_SYS_CLKS  25
 #define INV_DCI_ADCRESULTREGBASE   ADCBRESULT_BASE
@@ -236,6 +238,7 @@ extern float32_t invDutyPU, invDutyPUPrev;
 //
 extern int16_t invDuty;
 
+extern float32_t turns_ratio ;
 //
 // Flags for clearing trips and closing the loops and the Relay
 extern int16_t closeILoopInv, closeVLoopInv, clearInvTrip, rlyConnect;
@@ -390,57 +393,21 @@ static inline void detectZeroCrossingClearPWMTrip(uint32_t base1,
     invSinePrev = invSine;
 }
 
-static inline void updateInverterPWM(uint32_t base1, uint32_t base2,
-                                     float32_t duty)
+static inline void updateInverterPWM(uint32_t base1, uint32_t base2, float32_t duty)
 {
-    uint16_t invDuty;
+    // Get the Time Base Period (TBPRD), which should be 1250 based on your setup
+    float32_t tbprd = (float32_t)EPWM_getTimeBasePeriod(base1);
 
-    invDuty= ((float32_t)(INV_PWM_PERIOD/2.0f)) * (1.0f-fabsf(duty));
+    // Conventional Unipolar pwm
+    // Leg 1 modulates the positive sine wave
+    uint16_t cmpA_Leg1 = (uint16_t)(tbprd * (1.0f - duty) * 0.5f);
+    
+    // Leg 2 modulates the inverted sine wave
+    uint16_t cmpA_Leg2 = (uint16_t)(tbprd * (1.0f + duty) * 0.5f);
 
-    if(invDuty==(EPWM_getTimeBasePeriod(base1)))
-    {
-        invDuty=invDuty-1;
-    }
-
-    EPWM_setCounterCompareValue(base1,EPWM_COUNTER_COMPARE_A,invDuty);
-    EPWM_setCounterCompareValue(base2,EPWM_COUNTER_COMPARE_A,1);
-
-    // Used for debugging purposes
-    // wait for the PWM to start counting down
-    // make sure the PWM is counting down
-	// if(EPWM_getTimeBaseCounterDirection(base1)==0)
-	// {
-    if(duty>=0)
-    {
-        // CTR = CMPA@UP , set to 1
-        EPWM_setActionQualifierAction(base1, EPWM_AQ_OUTPUT_A ,
-                EPWM_AQ_OUTPUT_HIGH, EPWM_AQ_OUTPUT_ON_TIMEBASE_UP_CMPA);
-        // CTR = CMPA@Down , toggle
-        EPWM_setActionQualifierAction(base1, EPWM_AQ_OUTPUT_A ,
-                EPWM_AQ_OUTPUT_TOGGLE, EPWM_AQ_OUTPUT_ON_TIMEBASE_DOWN_CMPA);
-        // CTR=0, clear to 0
-        EPWM_setActionQualifierAction(base1, EPWM_AQ_OUTPUT_A ,
-                EPWM_AQ_OUTPUT_LOW, EPWM_AQ_OUTPUT_ON_TIMEBASE_ZERO);
-        // CTR = CMPA@Down , clear
-        EPWM_setActionQualifierAction(base2, EPWM_AQ_OUTPUT_A ,
-                EPWM_AQ_OUTPUT_LOW, EPWM_AQ_OUTPUT_ON_TIMEBASE_DOWN_CMPA);
-    }
-    else
-    {
-        // CTR = CMPA@UP , clear to 0
-        EPWM_setActionQualifierAction(base1, EPWM_AQ_OUTPUT_A ,
-                EPWM_AQ_OUTPUT_LOW, EPWM_AQ_OUTPUT_ON_TIMEBASE_UP_CMPA);
-        // CTR = CMPA@Down , toggle
-        EPWM_setActionQualifierAction(base1, EPWM_AQ_OUTPUT_A ,
-                EPWM_AQ_OUTPUT_TOGGLE, EPWM_AQ_OUTPUT_ON_TIMEBASE_DOWN_CMPA);
-        // CTR=0, set to 1
-        EPWM_setActionQualifierAction(base1, EPWM_AQ_OUTPUT_A ,
-                EPWM_AQ_OUTPUT_HIGH, EPWM_AQ_OUTPUT_ON_TIMEBASE_ZERO);
-        // CTR = CMPA@Down , set
-        EPWM_setActionQualifierAction(base2, EPWM_AQ_OUTPUT_A ,
-                EPWM_AQ_OUTPUT_HIGH, EPWM_AQ_OUTPUT_ON_TIMEBASE_DOWN_CMPA);
-    }
-	// }
+    // Write to the registers
+    EPWM_setCounterCompareValue(base1, EPWM_COUNTER_COMPARE_A, cmpA_Leg1);
+    EPWM_setCounterCompareValue(base2, EPWM_COUNTER_COMPARE_A, cmpA_Leg2);
 }
 
 //TODO closeRelay

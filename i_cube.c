@@ -111,6 +111,7 @@ float32_t invDutyPU,invDutyPUPrev;
 // duty value written into the PWM register
 int16_t invDuty;
 
+float32_t turns_ratio = 33.181818 ;
 // Flags for clearing trips and closing the loops and the Relay
 int16_t closeILoopInv,closeVLoopInv, clearInvTrip, rlyConnect;
 
@@ -240,18 +241,18 @@ void main(void)
     setupADCtrigg();
     //
     // Offset Calibration Routine and set up
-    INV_calibrateOffset(&INV_invACI_offset_pu, 
-                            k1, k2, INV_invACI_ADCRESULTREGBASE, INV_invACI_ADC_SOC_NO_1);
-    INV_calibrateOffset(&INV_invACV_offset_pu, 
-                            k1, k2, INV_invACV_ADCRESULTREGBASE, INV_invACV_ADC_SOC_NO_1);                       
-    INV_calibrateOffset(&INV_Mains_offset_pu,
-                            k1, k2, INV_MAINS_ADCRESULTREGBASE, INV_MAINS_ADC_SOC_NO_1);
-    // INV_invACI_offset_pu = ;
-    // INV_invACV_offset_pu = ;    // FOR HARD CODING THE offsets in case needed
-    // INV_Mains_offset_pu = ;
+    // INV_calibrateOffset(&INV_invACI_offset_pu, 
+    //                         k1, k2, INV_invACI_ADCRESULTREGBASE, INV_invACI_ADC_SOC_NO_1);
+    // INV_calibrateOffset(&INV_invACV_offset_pu, 
+    //                         k1, k2, INV_invACV_ADCRESULTREGBASE, INV_invACV_ADC_SOC_NO_1);                       
+    // INV_calibrateOffset(&INV_Mains_offset_pu,
+    //                         k1, k2, INV_MAINS_ADCRESULTREGBASE, INV_MAINS_ADC_SOC_NO_1);
+    INV_invACI_offset_pu = 0.5f;
+    INV_invACV_offset_pu = 0.5f;    // FOR HARD CODING THE offsets in case needed temporary
+    INV_Mains_offset_pu = 0.5f;
 
     // setup protection and trips for the board
-    setupBoardProtection( I_TRIP_LIMIT,I_MAX_SENSE);
+    // setupBoardProtection( I_TRIP_LIMIT,I_MAX_SENSE);
 
     // ISR Mapping
 
@@ -315,7 +316,7 @@ interrupt void inverterISR(void)
 
             gi_out = DCL_runDF22_C1(&gi, (invIiRefInst - INV_invACI_sensed_pu));
 
-            invDutyPU = (gi_out + INV_invACV_sensed_pu) / INV_DCV_sensed_pu;
+            invDutyPU = (gi_out + INV_invACV_sensed_pu) / ( INV_DCV_sensed_pu * turns_ratio );
             invDutyPU = (invDutyPU > (float32_t)(0.98)) ? (float32_t)(0.98) : invDutyPU;
             invDutyPU = (invDutyPU < (float32_t)(-0.98)) ? (float32_t)(-0.98) : invDutyPU;
         }
@@ -429,7 +430,7 @@ void B2(void)
         case boardState_CheckDCBus:
             // assuming a ~10% margin on the DC Bus vs Typical AC Output Max
             // Only start the inverter if the DC Bus is higher than that
-            if(guiVbus>(float32_t)1.55*VAC_TYPICAL && guiVbus<VAC_MAX_SENSE)
+            if(guiVbus > VDCBUS_MIN && guiVbus < VDCBUS_MAX) // maximum and minimum voltage should be set here.
             {
                 boardState = boardState_RlyConnect;
                 rlyConnect = 1;
@@ -713,14 +714,25 @@ void setupInverterPWM(uint32_t base1, uint32_t base2, uint16_t pwm_period_ticks,
     //
     // to start don't configure the PWM to do anything
     //
-    HWREGH(base1 + EPWM_O_AQCTLA) =0 ;
-    HWREGH(base2 + EPWM_O_AQCTLA) =0 ;
+    HWREGH(base1 + EPWM_O_AQCTLA) = 0 ;
+    HWREGH(base2 + EPWM_O_AQCTLA) = 0 ;
+    HWREGH(base1 + EPWM_O_AQCTLB) = 0 ;
+    HWREGH(base2 + EPWM_O_AQCTLB) = 0 ;
 
     //
     // CTR = CMPA@Down , clear
     //
-    EPWM_setActionQualifierAction(base2, EPWM_AQ_OUTPUT_A ,
+
+    EPWM_setActionQualifierAction(base1, EPWM_AQ_OUTPUT_A, 
+                    EPWM_AQ_OUTPUT_HIGH, EPWM_AQ_OUTPUT_ON_TIMEBASE_UP_CMPA);
+    EPWM_setActionQualifierAction(base1, EPWM_AQ_OUTPUT_A, 
                     EPWM_AQ_OUTPUT_LOW, EPWM_AQ_OUTPUT_ON_TIMEBASE_DOWN_CMPA);
+
+    // Leg 2 (Phase B) - Behaves exactly the same, but receives inverted math later
+    EPWM_setActionQualifierAction(base2, EPWM_AQ_OUTPUT_A, 
+                    EPWM_AQ_OUTPUT_HIGH, EPWM_AQ_OUTPUT_ON_TIMEBASE_UP_CMPA);
+    EPWM_setActionQualifierAction(base2, EPWM_AQ_OUTPUT_A, 
+                    EPWM_AQ_OUTPUT_LOW, EPWM_AQ_OUTPUT_ON_TIMEBASE_DOWN_CMPA); 
 
     //
     // Active high complementary PWMs - Set up the deadband
