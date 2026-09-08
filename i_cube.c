@@ -40,7 +40,6 @@ enum enum_boardState {
 };
 enum enum_boardState boardState = boardState_InverterOFF;
 
-
 // extern to access tables in ROM
 extern long FPUsinTable[];
 
@@ -103,7 +102,6 @@ float32_t k1 = 0.998;
 //Offset filter coefficient K2: T/(T+0.05)
 float32_t k2 = 0.001999;
 int16_t offsetCalCounter;
-
 
 //
 // Duty variables for inverter (per unit and compare register values)
@@ -210,8 +208,6 @@ void main(void)
     gi.x1 = 0;
     gi.x2 = 0;
 
-
-
     gv_lead_lag.a1=(float32_t)(GV_LEAD_LAG_A1);
     gv_lead_lag.a2=(float32_t)(GV_LEAD_LAG_A2);
     gv_lead_lag.b0=(float32_t)(GV_LEAD_LAG_B0);
@@ -241,8 +237,18 @@ void main(void)
     // Enable PWM Clocks
     SysCtl_enablePeripheral(SYSCTL_PERIPH_CLK_TBCLKSYNC);  // enable PWM CLK Counting
 
+    setupADCtrigg();
     //
     // Offset Calibration Routine and set up
+    INV_calibrateOffset(&INV_invACI_offset_pu, 
+                            k1, k2, INV_invACI_ADCRESULTREGBASE, INV_invACI_ADC_SOC_NO_1);
+    INV_calibrateOffset(&INV_invACV_offset_pu, 
+                            k1, k2, INV_invACV_ADCRESULTREGBASE, INV_invACV_ADC_SOC_NO_1);                       
+    INV_calibrateOffset(&INV_Mains_offset_pu,
+                            k1, k2, INV_MAINS_ADCRESULTREGBASE, INV_MAINS_ADC_SOC_NO_1);
+    // INV_invACI_offset_pu = ;
+    // INV_invACV_offset_pu = ;    // FOR HARD CODING THE offsets in case needed
+    // INV_Mains_offset_pu = ;
 
     // setup protection and trips for the board
     setupBoardProtection( I_TRIP_LIMIT,I_MAX_SENSE);
@@ -253,7 +259,7 @@ void main(void)
     Interrupt_register(INV_ISR, &inverterISR);
 
     // INT on PRD event
-    EPWM_setInterruptSource(INV_ISR_TRIG_PWM_BASE,EPWM_INT_TBCTR_D_CMPB);
+    EPWM_setInterruptSource(INV_ISR_TRIG_PWM_BASE,EPWM_INT_TBCTR_U_CMPB); // change here if you see see any distortion on the peak of the sine wave = piont no 1/5
     EPWM_setInterruptEventCount(INV_ISR_TRIG_PWM_BASE,CNTRL_ISR_FREQ_RATIO);
     EPWM_enableInterrupt(INV_ISR_TRIG_PWM_BASE);
     EPWM_clearEventTriggerInterruptFlag(INV_ISR_TRIG_PWM_BASE);
@@ -601,31 +607,30 @@ void updateBoardStatus(void)
 }
 
 //calibration
-void calibrateOffset(volatile float32_t *II_offset, float32_t k1, float32_t k2)
+void INV_calibrateOffset(volatile float32_t *sensedOffset,
+                         float32_t k1, float32_t k2, uint32_t adc_result_base, ADC_SOCNumber soc_number)
 {
-    int16_t offsetCalCounter=0;
-    EPWM_setADCTriggerSource(INV_ISR_TRIG_PWM_BASE,EPWM_SOC_A,
-                             EPWM_SOC_TBCTR_PERIOD);
-    EPWM_setCounterCompareValue(INV_ISR_TRIG_PWM_BASE,EPWM_COUNTER_COMPARE_B,
-                         EPWM_getTimeBasePeriod(INV_ISR_TRIG_PWM_BASE)-(50/2));
-    //
-    // Generate pulse on 1st event
-    //
-    EPWM_setADCTriggerEventPrescale(INV_ISR_TRIG_PWM_BASE,EPWM_SOC_A,1);
-    EPWM_enableADCTrigger(INV_ISR_TRIG_PWM_BASE,EPWM_SOC_A);
-    EPWM_setInterruptSource(INV_ISR_TRIG_PWM_BASE,EPWM_INT_TBCTR_D_CMPB);
+    int16_t offsetCalCounter = 0;
+    
+    // Match the new timing: CMPB = 50, counting UP
+    EPWM_setCounterCompareValue(INV_ISR_TRIG_PWM_BASE, EPWM_COUNTER_COMPARE_B, 50);  // change here if you see see any distortion on the peak of the sine wave = piont no 4/5
+    EPWM_setInterruptSource(INV_ISR_TRIG_PWM_BASE, EPWM_INT_TBCTR_U_CMPB);  // change here if you see see any distortion on the peak of the sine wave = piont no 5/5
+    EPWM_setInterruptEventCount(INV_ISR_TRIG_PWM_BASE, 1);
     EPWM_enableInterrupt(INV_ISR_TRIG_PWM_BASE);
-    EPWM_setInterruptEventCount(INV_ISR_TRIG_PWM_BASE,1);
     EPWM_clearEventTriggerInterruptFlag(INV_ISR_TRIG_PWM_BASE);
-    offsetCalCounter=0;
-    while(offsetCalCounter<20000)
+
+    offsetCalCounter = 0;
+    while(offsetCalCounter < 20000)
     {
-        if(EPWM_getEventTriggerInterruptStatus(INV_ISR_TRIG_PWM_BASE)==1)
+        if(EPWM_getEventTriggerInterruptStatus(INV_ISR_TRIG_PWM_BASE) == 1)
         {
-            if(offsetCalCounter>1000)
+            DEVICE_DELAY_US(2); // Wait for ADC to finish before reading
+
+            if(offsetCalCounter > 1000)
             {
-                // (*II_offset) = k1* (*II_offset) +
-                //      k2*(II_FB1+II_FB2+II_FB3+II_FB4)*0.25f*ADC_PU_SCALE_FACTOR;
+                uint16_t raw_adc_x1 = ADC_readResult(adc_result_base, soc_number);
+                *sensedOffset =  k1 * (*sensedOffset) +
+                                        k2 * raw_adc_x1 * ADC_PU_SCALE_FACTOR;     
             }
             EPWM_clearEventTriggerInterruptFlag(INV_ISR_TRIG_PWM_BASE);
             offsetCalCounter++;
@@ -830,6 +835,15 @@ void setupADC(void)
     ADC_setupSOC(INV_DCI_ADC_MODULE, INV_DCI_ADC_SOC_NO_2,
                  INV_DCI_ADC_TRIG_SOURCE,
                  INV_DCI_ADC_PIN, INV_DCI_ADC_ACQPS_SYS_CLKS);
+}
+
+void setupADCtrigg(void)
+{
+    EPWM_setADCTriggerSource(INV_ISR_TRIG_PWM_BASE,EPWM_SOC_A, EPWM_SOC_TBCTR_ZERO); // change here if you see see any distortion on the peak of the sine wave = piont no 2/5
+    EPWM_setADCTriggerEventPrescale(INV_ISR_TRIG_PWM_BASE,EPWM_SOC_A,1);
+    EPWM_enableADCTrigger(INV_ISR_TRIG_PWM_BASE,EPWM_SOC_A);
+
+    EPWM_setCounterCompareValue(INV_ISR_TRIG_PWM_BASE,EPWM_COUNTER_COMPARE_B, 50);  // change here if you see see any distortion on the peak of the sine wave = piont no 3/5
 }
 
 void setupProfilingGPIO(void)

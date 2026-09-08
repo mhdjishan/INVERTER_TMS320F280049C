@@ -78,7 +78,7 @@
 #define INV_invACI_ADC_SOC_NO_2       ADC_SOC_NUMBER1
 #define INV_invACI_ADC_PIN            ADC_CH_ADCIN6
 #define INV_invACI_ADC_TRIG_SOURCE    ADC_TRIGGER_EPWM1_SOCA
-#define INV_invACI_ADC_ACQPS_SYS_CLKS  50
+#define INV_invACI_ADC_ACQPS_SYS_CLKS  25
 #define INV_invACI_ADCRESULTREGBASE   ADCARESULT_BASE
 
 //
@@ -89,7 +89,7 @@
 #define INV_invACV_ADC_SOC_NO_2       ADC_SOC_NUMBER3
 #define INV_invACV_ADC_PIN            ADC_CH_ADCIN5
 #define INV_invACV_ADC_TRIG_SOURCE    ADC_TRIGGER_EPWM1_SOCA
-#define INV_invACV_ADC_ACQPS_SYS_CLKS  50
+#define INV_invACV_ADC_ACQPS_SYS_CLKS  25
 #define INV_invACV_ADCRESULTREGBASE   ADCARESULT_BASE
 
 //
@@ -100,7 +100,7 @@
 #define INV_MAINS_ADC_SOC_NO_2       ADC_SOC_NUMBER1
 #define INV_MAINS_ADC_PIN            ADC_CH_ADCIN6
 #define INV_MAINS_ADC_TRIG_SOURCE    ADC_TRIGGER_EPWM1_SOCA
-#define INV_MAINS_ADC_ACQPS_SYS_CLKS  50
+#define INV_MAINS_ADC_ACQPS_SYS_CLKS  25
 #define INV_MAINS_ADCRESULTREGBASE   ADCBRESULT_BASE
 
 //
@@ -111,7 +111,7 @@
 #define INV_DCV_ADC_SOC_NO_2       ADC_SOC_NUMBER3
 #define INV_DCV_ADC_PIN            ADC_CH_ADCIN5
 #define INV_DCV_ADC_TRIG_SOURCE    ADC_TRIGGER_EPWM1_SOCA
-#define INV_DCV_ADC_ACQPS_SYS_CLKS  50
+#define INV_DCV_ADC_ACQPS_SYS_CLKS  25
 #define INV_DCV_ADCRESULTREGBASE   ADCBRESULT_BASE
 
 //
@@ -122,7 +122,7 @@
 #define INV_DCI_ADC_SOC_NO_2       ADC_SOC_NUMBER5
 #define INV_DCI_ADC_PIN            ADC_CH_ADCIN4
 #define INV_DCI_ADC_TRIG_SOURCE    ADC_TRIGGER_EPWM1_SOCA
-#define INV_DCI_ADC_ACQPS_SYS_CLKS  50
+#define INV_DCI_ADC_ACQPS_SYS_CLKS  25
 #define INV_DCI_ADCRESULTREGBASE   ADCBRESULT_BASE
 
 #define II_SENSE_CMPSS_BASE             	CMPSS1_BASE
@@ -167,7 +167,6 @@
 
 
 //*****************************************************************************globals*****************************************************************************
-
 //
 //ADC measurement related 
 //
@@ -263,7 +262,8 @@ extern enum enum_boardStatus boardStatus;
 void setupInverterPWM(uint32_t base1,uint32_t base2, uint16_t pwm_period_ticks,
                       uint16_t pwm_dbred_ticks, uint16_t pwm_dbfed_ticks);
 void setupBoardProtection( float32_t current_limit, float32_t current_max_sense);
-void calibrateOffset(volatile float32_t *invIiOffset, float32_t k1, float32_t k2);
+void INV_calibrateOffset(volatile float32_t *ac_sensedOffset,
+                             float32_t k1, float32_t k2, uint32_t adc_result_base, ADC_SOCNumber soc_number);
 void computeDF22_PRcontrollerCoeff(DCL_DF22 *v, float32_t kp, float32_t ki,
                                    float32_t wo, float32_t fs, float32_t wrc);
 void computeDF22_PIcontrollerCoeff(DCL_DF22 *v, float32_t gain, float32_t z0,
@@ -275,6 +275,7 @@ static inline void updateInverterPWM(uint32_t base1, uint32_t base2,
 void setupCMPSS(uint32_t base1, float32_t current_limit, float32_t current_max_sense );
 
 void setupADC(void);
+void setupADCtrigg(void);
 void setupProfilingGPIO(void);
 void setupRelayGPIO(void);
 void CpuTimers(void);
