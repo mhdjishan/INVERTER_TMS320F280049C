@@ -2,13 +2,6 @@
 
 RAMPGEN rgen1;
 
-//
-// DF22
-DCL_DF22 gi = DF22_DEFAULTS;
-DCL_PI pie = PI_DEFAULTS;
-float32_t gi_out;
-
-//
 // DF22
 DCL_DF22 gv_pr1 = DF22_DEFAULTS;
 DCL_DF22 gv_r3 = DF22_DEFAULTS;
@@ -16,9 +9,8 @@ DCL_DF22 gv_r5 = DF22_DEFAULTS;
 DCL_DF22 gv_r7 = DF22_DEFAULTS;
 DCL_DF22 gv_r9 = DF22_DEFAULTS;
 DCL_DF22 gv_r11 = DF22_DEFAULTS;
-DCL_DF22 gv_lead_lag = DF22_DEFAULTS;
+
 float32_t gv_out;
-float32_t gv_lead_lag_out;
 
 //
 // for tuning PR and R controllers
@@ -69,15 +61,8 @@ float32_t INV_Mains_offset_pu;
 float32_t INV_invACV_offset_pu;
 float32_t INV_invACI_offset_pu;
 
-// Peak value of the Ii, Io current set point
-volatile float32_t invIiRef, invIoRef;
-// Peak value of the Vo  set point
 volatile float32_t invVoRef;
-// Instantaneous Ii or Io reference = invIiRef* angle
-float32_t invIiRefInst;
-// Instantaneous Vo reference = invVoRef* angle
 volatile float32_t invVoRefInst;
-// Voltage Error
 volatile float32_t voltage_error;
 
 // Display Values
@@ -103,25 +88,17 @@ float32_t k1 = 0.998;
 float32_t k2 = 0.001999;
 int16_t offsetCalCounter;
 
-//
-// Duty variables for inverter (per unit and compare register values)
-// per unit duty value
 float32_t invDutyPU,invDutyPUPrev;
-//
-// duty value written into the PWM register
 int16_t invDuty;
 
-float32_t turns_ratio = 33.181818 ;
 // Flags for clearing trips and closing the loops and the Relay
-int16_t closeILoopInv,closeVLoopInv, clearInvTrip, rlyConnect;
+int16_t closeVLoopInv, clearInvTrip, rlyConnect;
 
-//
 // Flags for detecting ZCD
 float32_t invSine, invSinePrev;
 int16_t zeroCrossDetectFlag;
 volatile int16_t period;
 
-//
 // Sine analyzer block for RMS Volt, Curr and Power measurements
 POWER_MEAS_SINE_ANALYZER sine_mains;
 
@@ -136,17 +113,12 @@ void main(void)
     // Initialize device clock and peripherals
     //
     Device_init();
-
     // Disable pin locks and enable internal pull-ups.
     //
     Device_initGPIO();
     // Initialize PIE and clear PIE registers. Disables CPU interrupts.
     //
     Interrupt_initModule();
-    //
-    // Initialize the PIE vector table with pointers to the shell Interrupt
-    // Service Routines (ISR).
-    //
     Interrupt_initVectorTable();
 
     // initialize CPU timers
@@ -156,7 +128,6 @@ void main(void)
     Alpha_State_Ptr = &A0;
     A_Task_Ptr = &A1;
     B_Task_Ptr = &B1;
-
 
     // Stop all PWM mode clock
     SysCtl_disablePeripheral(SYSCTL_PERIPH_CLK_TBCLKSYNC); // disable PWM CLK Counting
@@ -198,24 +169,6 @@ void main(void)
     woV_7H = 2.0*PI_VALUE*AC_FREQ*7;
     computeDF22_PRcontrollerCoeff(&gv_r7, 0,kiV_7H,woV_7H,
                                    ISR_CONTROL_FREQUENCY,wrcV_7H);
-
-    //
-    // DF 22 coefficients
-    gi.a1=(float32_t)(GI_A1);
-    gi.a2=(float32_t)(GI_A2);
-    gi.b0=(float32_t)(GI_B0);
-    gi.b1=(float32_t)(GI_B1);
-    gi.b2=(float32_t)(GI_B2);
-    gi.x1 = 0;
-    gi.x2 = 0;
-
-    gv_lead_lag.a1=(float32_t)(GV_LEAD_LAG_A1);
-    gv_lead_lag.a2=(float32_t)(GV_LEAD_LAG_A2);
-    gv_lead_lag.b0=(float32_t)(GV_LEAD_LAG_B0);
-    gv_lead_lag.b1=(float32_t)(GV_LEAD_LAG_B1);
-    gv_lead_lag.b2=(float32_t)(GV_LEAD_LAG_B2);
-    gv_lead_lag.x1 = 0;
-    gv_lead_lag.x2 = 0;
 
     //
     // sine analyzer initialization
@@ -302,7 +255,7 @@ interrupt void inverterISR(void)
 
         invVoRefInst = invSine * invVoRef;
 
-        if(closeILoopInv==1)
+        if(closeVLoopInv==1)
         {
             voltage_error = invVoRefInst - INV_invACV_sensed_pu;
             
@@ -311,12 +264,7 @@ interrupt void inverterISR(void)
                    + DCL_runDF22_C1(&gv_r5, voltage_error)
                    + DCL_runDF22_C1(&gv_r7, voltage_error);
 
-            gv_lead_lag_out = DCL_runDF22_C1(&gv_lead_lag, gv_out);
-            invIiRefInst = (gv_lead_lag_out);
-
-            gi_out = DCL_runDF22_C1(&gi, (invIiRefInst - INV_invACI_sensed_pu));
-
-            invDutyPU = (gi_out + INV_invACV_sensed_pu) / ( INV_DCV_sensed_pu * turns_ratio );
+            invDutyPU = (gv_out + INV_invACV_sensed_pu) / ( INV_DCV_sensed_pu * DC_TO_AC_SCALE_RATIO );
             invDutyPU = (invDutyPU > (float32_t)(0.98)) ? (float32_t)(0.98) : invDutyPU;
             invDutyPU = (invDutyPU < (float32_t)(-0.98)) ? (float32_t)(-0.98) : invDutyPU;
         }
@@ -381,10 +329,13 @@ void B0(void)
 //=============================================================================
 //  A - TASKS (executed in every 1 msec)
 //=============================================================================
-//--------------------------------------------------------
-void A1(void) // SPARE (not used)
-//--------------------------------------------------------
+
+void A1(void)
 {
+    // if(GPIO(10)==1) // if there is an switch and i want to give that condition here 
+    // {
+        guiInvStart = 1;
+    // }
     if(rlyConnect==1)
     {
         closeRelay();
@@ -393,7 +344,6 @@ void A1(void) // SPARE (not used)
     {
         openRelay();
         invVoRef = 0;
-        invIiRef = 0;
     }
     //-------------------
     //the next time CpuTimer0 'counter' reaches Period value go to A2
@@ -457,7 +407,7 @@ void B2(void)
                     boardState = boardState_InverterOFF;
                     invVoRef = 0;
                     rlyConnect = 0;
-                    closeILoopInv = 0;
+                    closeVLoopInv = 0;
                 }
             if(boardStatus==boardStatus_OverCurrentTrip ||
                boardStatus== boardStatus_EmulatorStopTrip)
@@ -467,14 +417,9 @@ void B2(void)
             break;
         case boardState_TripCondition: break;
     }
-
-    //-----------------
-    //the next time CpuTimer1 'counter' reaches Period value go to B3
     B_Task_Ptr = &B1;
-    //-----------------
 }
 
-//TODO initGlobalVariables()
 void initGlobalVariables(void)
 {
     // Gui Variables
@@ -487,15 +432,11 @@ void initGlobalVariables(void)
     guiFreqAvg = 0;
     guiVema = 0;
     // Variable initialization
-    invIiRef = 0;
-    invIoRef = 0;
     invVoRef = 0;
-    invIiRefInst = 0;
     invVoRefInst = 0;
     offsetCalCounter = 0;
     invDutyPU = 0;
     invDuty = 0;
-    closeILoopInv = 0;
     closeVLoopInv = 0;
     clearInvTrip = 0;
     rlyConnect = 0;
@@ -567,7 +508,6 @@ void computeDF22_PRcontrollerCoeff(DCL_DF22 *v, float32_t kp, float32_t ki,
     v->a2=(v->a2);
 }
 
-//TODO updateBoardStatus()
 void updateBoardStatus(void)
 {
     if(EPWM_getTripZoneFlagStatus(INV_PWM1_BASE)==0 &&
@@ -581,13 +521,11 @@ void updateBoardStatus(void)
            (EPWM_getTripZoneFlagStatus(INV_PWM2_BASE)&EPWM_TZ_INTERRUPT_DCAEVT1)!=0)
         {
             boardStatus = boardStatus_OverCurrentTrip;
-
-            if(closeILoopInv==1)
+            if(closeVLoopInv==1)
             {
                 rlyConnect = 0;
                 openRelay();
                 invVoRef = 0;
-                invIiRef = 0;
             }
 
         }
@@ -597,7 +535,6 @@ void updateBoardStatus(void)
             rlyConnect = 0;
             openRelay();
             invVoRef = 0;
-            invIiRef = 0;
         }
         else if ((EPWM_getTripZoneFlagStatus(INV_PWM1_BASE)& EPWM_TZ_INTERRUPT_OST)!=0 &&
                  (EPWM_getTripZoneFlagStatus(INV_PWM2_BASE)&EPWM_TZ_INTERRUPT_OST)!=0 )

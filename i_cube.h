@@ -5,23 +5,23 @@
 #include "device.h"
 #include "DCLF32.h"
 #include "rampgen.h"
-//#include "spll_1ph_sogi.h"
-#include "DCLF32.h"
 #include "power_meas_sine_analyzer.h"
 
 #define PWMSYSCLOCK_FREQ (100*1000000)
-#define INV_PWM_SWITCHING_FREQUENCY ((float)20*1000)
-#define INV_DEADBAND_US 0.2
+#define INV_PWM_SWITCHING_FREQUENCY ((float)10*1000)
+#define INV_DEADBAND_US 0.3
 #define INV_PWM_PERIOD (PWMSYSCLOCK_FREQ)/(INV_PWM_SWITCHING_FREQUENCY)
 #define INV_DEADBAND_PWM_COUNT (int)((float)INV_DEADBAND_US*(float)PWMSYSCLOCK_FREQ*(float)0.000001)
 
-#define VAC_MAX_SENSE 339.89
-#define VDCBUS_MAX_SENSE 13.1
-#define VDCBUS_MIN 10.0
-#define VDCBUS_MAX 13.4
-#define I_MAX_SENSE 15.6
-#define I_TRIP_LIMIT 10.0
-#define VAC_TYPICAL 220.0
+#define VAC_MAX_SENSE 339.89f
+#define VDCBUS_MAX_SENSE 13.1f
+#define VDCBUS_MIN 10.0f
+#define VDCBUS_MAX 13.4f
+#define I_MAX_SENSE 15.6f
+#define I_TRIP_LIMIT 10.0f
+#define VAC_TYPICAL 220.0f
+#define TURNS_RATIO 33.181818f
+#define DC_TO_AC_SCALE_RATIO ((VDCBUS_MAX_SENSE * TURNS_RATIO) / VAC_MAX_SENSE)
 
 #define AC_FREQ 50
 #define UNIVERSAL_GRID_MAX_VRMS 230
@@ -44,21 +44,6 @@
 #define WRCV_5H        		0.031415
 #define KIV_7H        		500
 #define WRCV_7H        		0.031415
-
-#define GI_A1 -1.0000000000
-#define GI_A2 0.0000000000
-#define GI_B0 0.5467500000
-#define GI_B1 -0.4252500000
-#define GI_B2 0.0000000000
-
-#define GV_LEAD_LAG_A1 -0.8789881828
-#define GV_LEAD_LAG_A2 0.0000000000
-#define GV_LEAD_LAG_B0 4.3590034523
-#define GV_LEAD_LAG_B1 -4.2308212342
-#define GV_LEAD_LAG_B2 0.0000000000
-#define GV_LEAD_LAG_IMIN -1.0
-#define GV_LEAD_LAG_MAX 1.0
-#define GV_LEAD_LAG_MIN -1.0
 
 #define INV_PWM1_BASE 		        EPWM1_BASE
 #define INV_PWM1_H_GPIO             0
@@ -168,8 +153,7 @@
 // #define CLEAR_TASK_C_TIMER_OVERFLOW_FLAG    CPUTimer_clearOverflowFlag(CPUTIMER2_BASE)
 
 
-//*****************************************************************************globals*****************************************************************************
-//
+//*******************************globals***************************************
 //ADC measurement related 
 //
 extern volatile float32_t Mains_raw_pu;
@@ -189,23 +173,8 @@ extern float32_t INV_invACV_offset_pu;
 extern float32_t INV_invACI_offset_pu;
 
 extern int16_t i;
-
-extern volatile float32_t invIiRef, invIoRef;
 extern volatile float32_t invVoRef;
-
-//
-// Instantaneous Ii, Io reference = invIiRef* Angle
-//
-extern float32_t invIiRefInst;
-
-//
-// Instantaneous Vo reference = invVoRef* Angle
-//
 extern volatile float32_t invVoRefInst;
-
-//
-// Voltage Error
-//
 extern volatile float32_t voltage_error;
 
 //
@@ -232,16 +201,12 @@ extern float32_t k1;
 extern float32_t k2;
 extern int16_t offsetCalCounter;
 //
-// Duty variables for inverter (per unit and compare register values)
-// per unit duty value
 extern float32_t invDutyPU, invDutyPUPrev;
-//
 extern int16_t invDuty;
 
-extern float32_t turns_ratio ;
 //
 // Flags for clearing trips and closing the loops and the Relay
-extern int16_t closeILoopInv, closeVLoopInv, clearInvTrip, rlyConnect;
+extern int16_t closeVLoopInv, clearInvTrip, rlyConnect;
 // Flags for detecting ZCD
 extern float32_t invSine, invSinePrev;
 extern int16_t zeroCrossDetectFlag;
@@ -372,7 +337,7 @@ static inline void detectZeroCrossingClearPWMTrip(uint32_t base1,
         EDIS;
 
         clearInvTrip = 0;
-        closeILoopInv = 1;
+        closeVLoopInv = 1;
     }
 
     if(invSinePrev < -0.95f && invSine > -0.95f)
@@ -387,7 +352,6 @@ static inline void detectZeroCrossingClearPWMTrip(uint32_t base1,
     {
         openRelay();
         invVoRef = 0;
-        invIiRef = 0;
     }
 
     invSinePrev = invSine;
@@ -395,17 +359,13 @@ static inline void detectZeroCrossingClearPWMTrip(uint32_t base1,
 
 static inline void updateInverterPWM(uint32_t base1, uint32_t base2, float32_t duty)
 {
-    // Get the Time Base Period (TBPRD), which should be 1250 based on your setup
     float32_t tbprd = (float32_t)EPWM_getTimeBasePeriod(base1);
 
     // Conventional Unipolar pwm
     // Leg 1 modulates the positive sine wave
     uint16_t cmpA_Leg1 = (uint16_t)(tbprd * (1.0f - duty) * 0.5f);
-    
     // Leg 2 modulates the inverted sine wave
     uint16_t cmpA_Leg2 = (uint16_t)(tbprd * (1.0f + duty) * 0.5f);
-
-    // Write to the registers
     EPWM_setCounterCompareValue(base1, EPWM_COUNTER_COMPARE_A, cmpA_Leg1);
     EPWM_setCounterCompareValue(base2, EPWM_COUNTER_COMPARE_A, cmpA_Leg2);
 }
