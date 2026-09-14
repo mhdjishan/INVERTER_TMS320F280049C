@@ -9,15 +9,15 @@
 
 #define PWMSYSCLOCK_FREQ (100*1000000)
 #define INV_PWM_SWITCHING_FREQUENCY ((float)10*1000)
-#define INV_DEADBAND_US 0.3
+#define INV_DEADBAND_US 0.6
 #define INV_PWM_PERIOD (PWMSYSCLOCK_FREQ)/(INV_PWM_SWITCHING_FREQUENCY)
 #define INV_DEADBAND_PWM_COUNT (int)((float)INV_DEADBAND_US*(float)PWMSYSCLOCK_FREQ*(float)0.000001)
 
-#define VAC_MAX_SENSE 339.89f
-#define VDCBUS_MAX_SENSE 13.1f
-#define VDCBUS_MIN 10.0f
-#define VDCBUS_MAX 13.4f
-#define I_MAX_SENSE 15.6f
+#define VAC_MAX_SENSE 495.0f
+#define VDCBUS_MAX_SENSE 42.3f
+#define VDCBUS_MIN 10.8f
+#define VDCBUS_MAX 14.4f
+#define I_MAX_SENSE 20.16f
 #define I_TRIP_LIMIT 10.0f
 #define VAC_TYPICAL 220.0f
 #define TURNS_RATIO 33.181818f
@@ -35,15 +35,25 @@
 #define	CNTRL_ISR_FREQ_RATIO	1
 
 #define PI_VALUE            3.141592653589
-#define KPV_1H        		0.75
-#define KIV_1H        		2000
-#define WRCV_1H        		0.00628
-#define KIV_3H        		1000
+#define KPV_1H        		0.05 
+#define KIV_1H        		500
+#define WRCV_1H        		0.00628 
+// we cannot tune harmonics until the fundamental 50Hz is perfectly stable.
+#define KIV_3H        		0.0
 #define WRCV_3H        		0.031415
-#define KIV_5H        		1000
+#define KIV_5H        		0.0
 #define WRCV_5H        		0.031415
-#define KIV_7H        		500
+#define KIV_7H        		0.0
 #define WRCV_7H        		0.031415
+
+#define GV_LEAD_LAG_IMIN -1.0
+#define GV_LEAD_LAG_MAX 1.0
+#define GV_LEAD_LAG_MIN -1.0
+#define GV_LEAD_LAG_B0 0.0197895827
+#define GV_LEAD_LAG_B1 0.0395791653
+#define GV_LEAD_LAG_B2 0.0197895827
+#define GV_LEAD_LAG_A1 -1.5645039861
+#define GV_LEAD_LAG_A2 0.6436623168
 
 #define INV_PWM1_BASE 		        EPWM1_BASE
 #define INV_PWM1_H_GPIO             0
@@ -112,13 +122,13 @@
 #define INV_DCI_ADC_ACQPS_SYS_CLKS  25
 #define INV_DCI_ADCRESULTREGBASE   ADCBRESULT_BASE
 
-#define II_SENSE_CMPSS_BASE             	CMPSS1_BASE
-#define II_SENSE_CMPSS_ASYSCTRL_CMPHPMUX	ASYSCTL_CMPHPMUX_SELECT_1
-#define II_SENSE_CMPSS_ASYSCTRL_CMPLPMUX	ASYSCTL_CMPLPMUX_SELECT_1
-#define II_SENSE_CMPSS_ASYSCTRL_MUX_VALUE	0
+#define II_SENSE_CMPSS_BASE             	CMPSS3_BASE
+#define II_SENSE_CMPSS_ASYSCTRL_CMPHPMUX	ASYSCTL_CMPHPMUX_SELECT_3
+#define II_SENSE_CMPSS_ASYSCTRL_CMPLPMUX	ASYSCTL_CMPLPMUX_SELECT_3
+#define II_SENSE_CMPSS_ASYSCTRL_MUX_VALUE	1
 
-#define II_SENSE_XBAR_MUX               XBAR_MUX00
-#define II_SENSE_XBAR_MUX_VAL           XBAR_EPWM_MUX00_CMPSS1_CTRIPH_OR_L
+#define II_SENSE_XBAR_MUX               XBAR_MUX04
+#define II_SENSE_XBAR_MUX_VAL           XBAR_EPWM_MUX04_CMPSS3_CTRIPH_OR_L
 
 #define INV_ISR_TRIG_PWM_BASE  	 		EPWM1_BASE
 #define INV_ISR		                	INT_EPWM1

@@ -9,8 +9,10 @@ DCL_DF22 gv_r5 = DF22_DEFAULTS;
 DCL_DF22 gv_r7 = DF22_DEFAULTS;
 DCL_DF22 gv_r9 = DF22_DEFAULTS;
 DCL_DF22 gv_r11 = DF22_DEFAULTS;
+DCL_DF22 gv_lead_lag = DF22_DEFAULTS;
 
 float32_t gv_out;
+float32_t gv_lead_lag_out;
 
 //
 // for tuning PR and R controllers
@@ -105,6 +107,21 @@ POWER_MEAS_SINE_ANALYZER sine_mains;
 int16_t i;
 enum enum_boardStatus boardStatus = boardStatus_Idle;
 
+//////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+// // // ADC timer_isr variables
+volatile float32_t temp_sum_squares_ac_pu = 0.0f;    // Changed to float to avoid casting in ISR
+volatile float32_t sum_squares_ac_pu = 0.0f;      // Changed to float
+volatile uint16_t sample_counter = 0;
+volatile bool data_ready_flag = false;
+volatile float32_t guiVrms_Volts;
+volatile float32_t guiVrms_Volts_pu;
+
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 //
 // Main
 //
@@ -170,6 +187,14 @@ void main(void)
     computeDF22_PRcontrollerCoeff(&gv_r7, 0,kiV_7H,woV_7H,
                                    ISR_CONTROL_FREQUENCY,wrcV_7H);
 
+    gv_lead_lag.a1=(float32_t)(GV_LEAD_LAG_A1);
+    gv_lead_lag.a2=(float32_t)(GV_LEAD_LAG_A2);
+    gv_lead_lag.b0=(float32_t)(GV_LEAD_LAG_B0);
+    gv_lead_lag.b1=(float32_t)(GV_LEAD_LAG_B1);
+    gv_lead_lag.b2=(float32_t)(GV_LEAD_LAG_B2);
+    gv_lead_lag.x1 = 0;
+    gv_lead_lag.x2 = 0;
+
     //
     // sine analyzer initialization
     //
@@ -230,6 +255,14 @@ void main(void)
     while(1)
     {
         (*Alpha_State_Ptr)();   // jump to an Alpha state (A0,B0,...)
+        if(data_ready_flag)
+        {
+            data_ready_flag = false;
+            // Calculate RMS
+        // Using the double-underscore intrinsic forces the TMU hardware instruction!
+            guiVrms_Volts_pu = __sqrt(sum_squares_ac_pu * 0.005f) ;
+            guiVrms_Volts =guiVrms_Volts_pu * VAC_MAX_SENSE;
+        }
     }
 }
 
@@ -264,7 +297,17 @@ interrupt void inverterISR(void)
                    + DCL_runDF22_C1(&gv_r5, voltage_error)
                    + DCL_runDF22_C1(&gv_r7, voltage_error);
 
-            invDutyPU = (gv_out + INV_invACV_sensed_pu) / ( INV_DCV_sensed_pu * DC_TO_AC_SCALE_RATIO );
+            gv_lead_lag_out= DCL_runDF22_C1(&gv_lead_lag, gv_out);
+            
+                if (gv_lead_lag_out > 1.2f || gv_lead_lag_out < -1.2f) 
+                    {
+                        gv_lead_lag_out = (gv_lead_lag_out > 0) ? 1.2f : -1.2f;
+                        
+                        gv_pr1.x1 = 0; gv_pr1.x2 = 0; 
+                        gv_lead_lag.x1 = 0; gv_lead_lag.x2 = 0; 
+                    }
+            
+            invDutyPU = (gv_lead_lag_out + invVoRefInst) / (INV_DCV_sensed_pu * DC_TO_AC_SCALE_RATIO);
             invDutyPU = (invDutyPU > (float32_t)(0.98)) ? (float32_t)(0.98) : invDutyPU;
             invDutyPU = (invDutyPU < (float32_t)(-0.98)) ? (float32_t)(-0.98) : invDutyPU;
         }
@@ -273,7 +316,17 @@ interrupt void inverterISR(void)
             invDutyPU = 0;
         }
     updateInverterPWM(INV_PWM1_BASE,INV_PWM2_BASE, invDutyPU);
-
+    //ac calculation
+    temp_sum_squares_ac_pu += (INV_invACV_sensed_pu * INV_invACV_sensed_pu);
+    sample_counter++;
+    if(sample_counter >= 200)
+    {
+        sum_squares_ac_pu = temp_sum_squares_ac_pu; 
+        temp_sum_squares_ac_pu = 0.0f; 
+        sample_counter = 0;
+        data_ready_flag = true;
+    }
+    //
     invDutyPUPrev = invDutyPU;
     guiVbus = INV_DCV_sensed_pu * VDCBUS_MAX_SENSE; 
     guiVo = INV_invACV_sensed_pu * VAC_MAX_SENSE;
@@ -334,7 +387,7 @@ void A1(void)
 {
     // if(GPIO(10)==1) // if there is an switch and i want to give that condition here 
     // {
-        guiInvStart = 1;
+
     // }
     if(rlyConnect==1)
     {
@@ -462,6 +515,8 @@ void initGlobalVariables(void)
     INV_Mains_offset_pu = 0;
     INV_invACV_offset_pu = 0;
     INV_invACI_offset_pu = 0;
+    
+    guiInvStart = 1;
 }
 
 // TODO computeDF22_PIcontrollerCoeff()
@@ -818,27 +873,25 @@ void setupBoardProtection( float32_t current_limit, float32_t current_max_sense)
     // Enable Muxes for ored input of CMPSS1H and 1L,
     XBAR_setEPWMMuxConfig(XBAR_TRIP4,II_SENSE_XBAR_MUX_VAL);
     // Disable all the muxes first
-    XBAR_enableEPWMMux(XBAR_TRIP4, 0x00);
+    XBAR_disableEPWMMux(XBAR_TRIP4, 0xFFFF);
     // Enables mux value of IO to be passed to X-BAR trip signal to generate TRIP
     XBAR_enableEPWMMux(XBAR_TRIP4, II_SENSE_XBAR_MUX);
     
     //Trip 4 is the input to the DCAHCOMPSEL
-    EPWM_selectDigitalCompareTripInput(INV_PWM1_BASE,EPWM_DC_TRIP_TRIPIN4, EPWM_DC_TYPE_DCAL);
-    //Trip 5 is the input to the DCALCOMPSEL
-    EPWM_selectDigitalCompareTripInput(INV_PWM1_BASE,EPWM_DC_TRIP_TRIPIN5, EPWM_DC_TYPE_DCAH);
+    EPWM_selectDigitalCompareTripInput(INV_PWM1_BASE, EPWM_DC_TRIP_TRIPIN4, EPWM_DC_TYPE_DCAH);
+    EPWM_selectDigitalCompareTripInput(INV_PWM2_BASE, EPWM_DC_TRIP_TRIPIN4, EPWM_DC_TYPE_DCAH);
 
-    EPWM_setTripZoneDigitalCompareEventCondition(INV_PWM1_BASE,EPWM_TZ_DC_OUTPUT_A1,EPWM_TZ_EVENT_DCXL_HIGH_DCXH_LOW);
-    EPWM_setDigitalCompareEventSource(INV_PWM1_BASE,EPWM_DC_MODULE_A,EPWM_DC_EVENT_1,EPWM_DC_EVENT_SOURCE_ORIG_SIGNAL);
-    EPWM_setDigitalCompareEventSyncMode(INV_PWM1_BASE,EPWM_DC_MODULE_A ,EPWM_DC_EVENT_1,EPWM_DC_EVENT_INPUT_NOT_SYNCED);
-    EPWM_enableTripZoneSignals(INV_PWM1_BASE,EPWM_TZ_SIGNAL_DCAEVT1);
+    // Trip when DCAH goes HIGH (which happens when CMPSS detects overcurrent)
+    EPWM_setTripZoneDigitalCompareEventCondition(INV_PWM1_BASE,EPWM_TZ_DC_OUTPUT_A1,EPWM_TZ_EVENT_DCXH_HIGH);
+    EPWM_setTripZoneDigitalCompareEventCondition(INV_PWM2_BASE, EPWM_TZ_DC_OUTPUT_A1, EPWM_TZ_EVENT_DCXH_HIGH);
 
-    EPWM_selectDigitalCompareTripInput(INV_PWM2_BASE,EPWM_DC_TRIP_TRIPIN4, EPWM_DC_TYPE_DCAL);
-    EPWM_selectDigitalCompareTripInput(INV_PWM2_BASE,EPWM_DC_TRIP_TRIPIN5, EPWM_DC_TYPE_DCAH);
+    EPWM_setDigitalCompareEventSource(INV_PWM1_BASE, EPWM_DC_MODULE_A, EPWM_DC_EVENT_1, EPWM_DC_EVENT_SOURCE_ORIG_SIGNAL);
+    EPWM_setDigitalCompareEventSyncMode(INV_PWM1_BASE, EPWM_DC_MODULE_A ,EPWM_DC_EVENT_1, EPWM_DC_EVENT_INPUT_NOT_SYNCED);
+    EPWM_enableTripZoneSignals(INV_PWM1_BASE, EPWM_TZ_SIGNAL_DCAEVT1);
 
-    EPWM_setTripZoneDigitalCompareEventCondition(INV_PWM2_BASE,EPWM_TZ_DC_OUTPUT_A1,EPWM_TZ_EVENT_DCXL_HIGH_DCXH_LOW);
-    EPWM_setDigitalCompareEventSource(INV_PWM2_BASE,EPWM_DC_MODULE_A,EPWM_DC_EVENT_1,EPWM_DC_EVENT_SOURCE_ORIG_SIGNAL);
-    EPWM_setDigitalCompareEventSyncMode(INV_PWM2_BASE,EPWM_DC_MODULE_A ,EPWM_DC_EVENT_1,EPWM_DC_EVENT_INPUT_NOT_SYNCED);
-    EPWM_enableTripZoneSignals(INV_PWM2_BASE,EPWM_TZ_SIGNAL_DCAEVT1);
+    EPWM_setDigitalCompareEventSource(INV_PWM2_BASE, EPWM_DC_MODULE_A, EPWM_DC_EVENT_1, EPWM_DC_EVENT_SOURCE_ORIG_SIGNAL);
+    EPWM_setDigitalCompareEventSyncMode(INV_PWM2_BASE, EPWM_DC_MODULE_A ,EPWM_DC_EVENT_1, EPWM_DC_EVENT_INPUT_NOT_SYNCED);
+    EPWM_enableTripZoneSignals(INV_PWM2_BASE, EPWM_TZ_SIGNAL_DCAEVT1);
 
     // Enable trip code
     //enableTRIP(INV_PWM1_BASE);
@@ -900,8 +953,8 @@ void setupCMPSS(uint32_t base1, float32_t current_limit, float32_t current_max_s
     CMPSS_initFilterLow(base1);
 
     // Configure CTRIPOUT path
-    CMPSS_configOutputsHigh(base1, CMPSS_TRIP_FILTER|CMPSS_TRIP_FILTER);
-    CMPSS_configOutputsLow(base1, CMPSS_TRIP_FILTER|CMPSS_TRIP_FILTER);
+    CMPSS_configOutputsHigh(base1, CMPSS_TRIPOUT_FILTER | CMPSS_TRIP_FILTER);
+    CMPSS_configOutputsLow(base1, CMPSS_TRIPOUT_FILTER | CMPSS_TRIP_FILTER);
 
     //Comparator hysteresis control , set to 2x typical value
     CMPSS_setHysteresis(base1, 2);
