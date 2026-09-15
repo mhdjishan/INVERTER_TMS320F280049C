@@ -121,4 +121,5 @@ SUBDIRS := \
 . \
 device \
 libraries/DCL/source \
+libraries/sfra \
 

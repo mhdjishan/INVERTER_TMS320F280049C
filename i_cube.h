@@ -35,7 +35,7 @@
 #define	CNTRL_ISR_FREQ_RATIO	1
 
 #define PI_VALUE            3.141592653589
-#define KPV_1H        		0.05 
+#define KPV_1H        		0.15 
 #define KIV_1H        		500
 #define WRCV_1H        		0.00628 
 // we cannot tune harmonics until the fundamental 50Hz is perfectly stable.
@@ -148,6 +148,9 @@
 #define GPIO_LED1_CLEAR             GPIO_GPACLEAR_GPIO31
 #define GPIO_LED1_PIN_CONFIG        GPIO_31_GPIO31
 
+#define GPIO_INV_SWITCH             12
+#define GPIO_INV_SWITCH_PIN_CONFIG  GPIO_12_GPIO12
+
 #define REFERENCE_VDAC     0
 #define REFERENCE_VREF     1
 
@@ -259,6 +262,7 @@ void setupRelayGPIO(void);
 void CpuTimers(void);
 void updateBoardStatus(void);
 void initGlobalVariables(void);
+void setupSwitchGPIO(void);
 
 void A0(void);  //state A0
 void B0(void);  //state B0

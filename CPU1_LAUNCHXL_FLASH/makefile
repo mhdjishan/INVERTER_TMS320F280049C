@@ -17,8 +17,10 @@ ORDERED_OBJS += \
 "./device/f28004x_codestartbranch.obj" \
 "./libraries/DCL/source/DCL_DF22_C1.obj" \
 "./libraries/DCL/source/DCL_PI_C4.obj" \
+"./libraries/sfra/sfra_gui_scicomms_driverlib.obj" \
 "../28004x_generic_flash_lnk.cmd" \
 "C:/ti/C2000Ware_26_01_00_00/driverlib/f28004x/driverlib/ccs/Debug/driverlib.lib" \
+"../libraries/sfra/sfra_f32_tmu_eabi.lib" \
 $(GEN_CMDS__FLAG) \
 -lc2000ware_libraries.cmd.genlibs \
 -llibc.a \
@@ -33,9 +35,11 @@ RMDIR := RMDIR /S/Q
 -include subdir_vars.mk
 -include device/subdir_vars.mk
 -include libraries/DCL/source/subdir_vars.mk
+-include libraries/sfra/subdir_vars.mk
 -include subdir_rules.mk
 -include device/subdir_rules.mk
 -include libraries/DCL/source/subdir_rules.mk
+-include libraries/sfra/subdir_rules.mk
 -include objects.mk
 
 ifneq ($(MAKECMDGOALS),clean)
@@ -148,8 +152,8 @@ I\ cube.out: $(OBJS) $(CMD_SRCS) $(LIB_SRCS) $(GEN_CMDS)
 # Other Targets
 clean:
 	-$(RM) $(GEN_MISC_FILES__QUOTED)$(GEN_FILES__QUOTED)$(EXE_OUTPUTS__QUOTED)
-	-$(RM) "syscfg\board.obj" "syscfg\c2000ware_libraries.obj" "i_cube.obj" "device\device.obj" "device\f28004x_codestartbranch.obj" "libraries\DCL\source\DCL_DF22_C1.obj" "libraries\DCL\source\DCL_PI_C4.obj" 
-	-$(RM) "syscfg\board.d" "syscfg\c2000ware_libraries.d" "i_cube.d" "device\device.d" 
+	-$(RM) "syscfg\board.obj" "syscfg\c2000ware_libraries.obj" "i_cube.obj" "device\device.obj" "device\f28004x_codestartbranch.obj" "libraries\DCL\source\DCL_DF22_C1.obj" "libraries\DCL\source\DCL_PI_C4.obj" "libraries\sfra\sfra_gui_scicomms_driverlib.obj" 
+	-$(RM) "syscfg\board.d" "syscfg\c2000ware_libraries.d" "i_cube.d" "device\device.d" "libraries\sfra\sfra_gui_scicomms_driverlib.d" 
 	-$(RM) "device\f28004x_codestartbranch.d" "libraries\DCL\source\DCL_DF22_C1.d" "libraries\DCL\source\DCL_PI_C4.d" 
 	-$(RMDIR) $(GEN_MISC_DIRS__QUOTED)
 	-@echo 'Finished clean'

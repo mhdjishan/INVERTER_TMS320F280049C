@@ -22,6 +22,8 @@ float32_t woV_1H, woV_3H, woV_5H, woV_7H;
 float32_t wrcV_1H, wrcV_3H, wrcV_5H, wrcV_7H;
 
 uint16_t guiInvStart;
+uint16_t InvStart;
+uint16_t gpio_value;
 uint16_t guiInvStop;
 int16_t slewState;
 
@@ -153,6 +155,7 @@ void main(void)
     setupADC();
     setupProfilingGPIO();
     setupRelayGPIO();
+    setupSwitchGPIO();
 
     //
     // Control Variable specific to the voltage source inverter Initialization
@@ -205,9 +208,6 @@ void main(void)
     sine_mains.nSamplesMin = ISR_CONTROL_FREQUENCY/UNIVERSAL_GRID_MAX_FREQ;
     sine_mains.emaFilterMultiplier = 2.0f/ISR_CONTROL_FREQUENCY;
 
-    guiInvStart = 0;
-    guiInvStop = 0;
-
     //
     // Initialize global variables generic to the board like ones used
     // to read current values etc
@@ -252,6 +252,8 @@ void main(void)
     // IDLE loop. Just sit and loop forever, periodically will branch into
     // A0-A3, B0-B3, C0-C3 tasks
     // Frequency of this branching is set in setupDevice routine:
+    EPWM_forceTripZoneEvent(INV_PWM1_BASE, EPWM_TZ_FORCE_EVENT_OST);
+    EPWM_forceTripZoneEvent(INV_PWM2_BASE, EPWM_TZ_FORCE_EVENT_OST);
     while(1)
     {
         (*Alpha_State_Ptr)();   // jump to an Alpha state (A0,B0,...)
@@ -284,7 +286,9 @@ interrupt void inverterISR(void)
     // Use the angle value to compute the sine value
     //
     invSine = sinf((rgen1.out)*6.283185307f);
-    detectZeroCrossingClearPWMTrip(INV_PWM1_BASE,INV_PWM2_BASE);
+    if (guiInvStart == 1 )
+    {
+        detectZeroCrossingClearPWMTrip(INV_PWM1_BASE,INV_PWM2_BASE);
 
         invVoRefInst = invSine * invVoRef;
 
@@ -297,17 +301,9 @@ interrupt void inverterISR(void)
                    + DCL_runDF22_C1(&gv_r5, voltage_error)
                    + DCL_runDF22_C1(&gv_r7, voltage_error);
 
-            gv_lead_lag_out= DCL_runDF22_C1(&gv_lead_lag, gv_out);
+            //gv_lead_lag_out= DCL_runDF22_C1(&gv_lead_lag, gv_out);
             
-                if (gv_lead_lag_out > 1.2f || gv_lead_lag_out < -1.2f) 
-                    {
-                        gv_lead_lag_out = (gv_lead_lag_out > 0) ? 1.2f : -1.2f;
-                        
-                        gv_pr1.x1 = 0; gv_pr1.x2 = 0; 
-                        gv_lead_lag.x1 = 0; gv_lead_lag.x2 = 0; 
-                    }
-            
-            invDutyPU = (gv_lead_lag_out + invVoRefInst) / (INV_DCV_sensed_pu * DC_TO_AC_SCALE_RATIO);
+            invDutyPU = (gv_out + invVoRefInst) / (INV_DCV_sensed_pu * DC_TO_AC_SCALE_RATIO);
             invDutyPU = (invDutyPU > (float32_t)(0.98)) ? (float32_t)(0.98) : invDutyPU;
             invDutyPU = (invDutyPU < (float32_t)(-0.98)) ? (float32_t)(-0.98) : invDutyPU;
         }
@@ -315,7 +311,8 @@ interrupt void inverterISR(void)
         {
             invDutyPU = 0;
         }
-    updateInverterPWM(INV_PWM1_BASE,INV_PWM2_BASE, invDutyPU);
+        updateInverterPWM(INV_PWM1_BASE,INV_PWM2_BASE, invDutyPU);
+    }
     //ac calculation
     temp_sum_squares_ac_pu += (INV_invACV_sensed_pu * INV_invACV_sensed_pu);
     sample_counter++;
@@ -398,6 +395,7 @@ void A1(void)
         openRelay();
         invVoRef = 0;
     }
+    gpio_value = GPIO_readPin(GPIO_INV_SWITCH) ;
     //-------------------
     //the next time CpuTimer0 'counter' reaches Period value go to A2
     A_Task_Ptr = &A1; // if i have the task A2 then point the pointer to that task since there is no such task we just point to the same task instead so that task will repeat based on the timer0
@@ -424,15 +422,13 @@ void B2(void)
     switch(boardState)
     {
         case boardState_InverterOFF:
-            if (guiInvStart==1)
+            if (InvStart == 1)
                 {
-                    guiInvStart = 0;
+                    InvStart = 0;
                     boardState = boardState_CheckDCBus;
                 }
             break;
         case boardState_CheckDCBus:
-            // assuming a ~10% margin on the DC Bus vs Typical AC Output Max
-            // Only start the inverter if the DC Bus is higher than that
             if(guiVbus > VDCBUS_MIN && guiVbus < VDCBUS_MAX) // maximum and minimum voltage should be set here.
             {
                 boardState = boardState_RlyConnect;
@@ -450,10 +446,23 @@ void B2(void)
             }
             break;
         case boardState_InverterON:
-            if(invVoRef<((float32_t)VAC_TYPICAL*(float32_t)1.414/(float32_t)VAC_MAX_SENSE))
-            {
-                invVoRef = invVoRef+0.005f;
-            }
+
+             if (GPIO_readPin(GPIO_INV_SWITCH) == 0)
+             {  
+                guiInvStart = 1;
+                if(invVoRef<((float32_t)VAC_TYPICAL*(float32_t)1.414/(float32_t)VAC_MAX_SENSE))
+                {
+                    invVoRef = invVoRef+0.005f;
+                }
+             }
+             else 
+             {
+                guiInvStart = 0;
+               // guiInvStop = 1; // this is an imp flag use this in the protection code 
+                EPWM_forceTripZoneEvent(INV_PWM1_BASE, EPWM_TZ_FORCE_EVENT_OST);
+                EPWM_forceTripZoneEvent(INV_PWM2_BASE, EPWM_TZ_FORCE_EVENT_OST);
+                boardState = boardState_CheckDCBus;
+             }
             if(guiInvStop==1)
                 {
                     guiInvStop = 0;
@@ -466,6 +475,8 @@ void B2(void)
                boardStatus== boardStatus_EmulatorStopTrip)
             {
                 boardState= boardState_TripCondition;
+                guiInvStart = 0 ;
+                boardState = boardState_InverterOFF;
             }
             break;
         case boardState_TripCondition: break;
@@ -516,7 +527,9 @@ void initGlobalVariables(void)
     INV_invACV_offset_pu = 0;
     INV_invACI_offset_pu = 0;
     
-    guiInvStart = 1;
+    guiInvStart = 0;
+    guiInvStop = 0;
+    InvStart = 1;
 }
 
 // TODO computeDF22_PIcontrollerCoeff()
@@ -862,6 +875,15 @@ void setupRelayGPIO(void)
     GPIO_setDirectionMode(GPIO_RELAY,GPIO_DIR_MODE_OUT);
     GPIO_setQualificationMode(GPIO_RELAY,GPIO_QUAL_ASYNC);
     GPIO_setPinConfig(GPIO_RELAY_PIN_CONFIG);
+}
+
+void setupSwitchGPIO(void)
+{
+    GPIO_setDirectionMode(GPIO_INV_SWITCH, GPIO_DIR_MODE_IN);
+    GPIO_setPadConfig(GPIO_INV_SWITCH, GPIO_PIN_TYPE_PULLUP);
+    GPIO_setQualificationMode(GPIO_INV_SWITCH, GPIO_QUAL_6SAMPLE);
+    GPIO_setQualificationPeriod(GPIO_INV_SWITCH, 510); 
+    GPIO_setPinConfig(GPIO_INV_SWITCH_PIN_CONFIG);
 }
 
 void setupBoardProtection( float32_t current_limit, float32_t current_max_sense)

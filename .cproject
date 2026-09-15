@@ -412,6 +412,7 @@
                                     <listOptionValue value="C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/power_measurement"/>
                                     <listOptionValue value="C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/DCL"/>
                                     <listOptionValue value="C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/utilities/rampgen"/>
+                                    <listOptionValue value="C:/Users/Intern 3/workspace_ccstheia/I cube/libraries/sfra"/>
                                 </option>
                                 <option id="com.ti.ccstudio.buildDefinitions.C2000_22.6.compilerID.ABI.1983216663" superClass="com.ti.ccstudio.buildDefinitions.C2000_22.6.compilerID.ABI" value="com.ti.ccstudio.buildDefinitions.C2000_22.6.compilerID.ABI.eabi" valueType="enumerated"/>
                                 <option id="com.ti.ccstudio.buildDefinitions.C2000_22.6.compilerID.DEFINE.69779003" superClass="com.ti.ccstudio.buildDefinitions.C2000_22.6.compilerID.DEFINE" valueType="definedSymbols">
