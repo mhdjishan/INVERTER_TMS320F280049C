@@ -83,6 +83,7 @@ float32_t guiPowerFactor;
 float32_t guiVA;
 float32_t guiFreqAvg;
 float32_t guiVema;
+float32_t gui_Idc;
 
 //
 // Variables used to calibrate measurement offsets
@@ -115,6 +116,8 @@ enum enum_boardStatus boardStatus = boardStatus_Idle;
 // // // ADC timer_isr variables
 volatile float32_t temp_sum_squares_ac_pu = 0.0f;    // Changed to float to avoid casting in ISR
 volatile float32_t sum_squares_ac_pu = 0.0f;      // Changed to float
+volatile float32_t temp_sum_IDC_pu = 0.0f;
+volatile float32_t sum_IDC_pu = 0.0f;
 volatile uint16_t sample_counter = 0;
 volatile bool data_ready_flag = false;
 volatile float32_t guiVrms_Volts;
@@ -219,18 +222,18 @@ void main(void)
     setupADCtrigg();
     //
     // Offset Calibration Routine and set up
-    // INV_calibrateOffset(&INV_invACI_offset_pu, 
-    //                         k1, k2, INV_invACI_ADCRESULTREGBASE, INV_invACI_ADC_SOC_NO_1);
-    // INV_calibrateOffset(&INV_invACV_offset_pu, 
-    //                         k1, k2, INV_invACV_ADCRESULTREGBASE, INV_invACV_ADC_SOC_NO_1);                       
+    INV_calibrateOffset(&INV_invACI_offset_pu, 
+                            k1, k2, INV_invACI_ADCRESULTREGBASE, INV_invACI_ADC_SOC_NO_1);
+    INV_calibrateOffset(&INV_invACV_offset_pu, 
+                            k1, k2, INV_invACV_ADCRESULTREGBASE, INV_invACV_ADC_SOC_NO_1);                       
     // INV_calibrateOffset(&INV_Mains_offset_pu,
     //                         k1, k2, INV_MAINS_ADCRESULTREGBASE, INV_MAINS_ADC_SOC_NO_1);
-    INV_invACI_offset_pu = 0.5f;
-    INV_invACV_offset_pu = 0.5f;    // FOR HARD CODING THE offsets in case needed temporary
+    // INV_invACI_offset_pu = 0.5f;
+    // INV_invACV_offset_pu = 0.493f;    // FOR HARD CODING THE offsets in case needed temporary
     INV_Mains_offset_pu = 0.5f;
 
     // setup protection and trips for the board
-    // setupBoardProtection( I_TRIP_LIMIT,I_MAX_SENSE);
+    setupBoardProtection( I_TRIP_LIMIT,IDC_MAX_SENSE);
 
     // ISR Mapping
 
@@ -252,8 +255,6 @@ void main(void)
     // IDLE loop. Just sit and loop forever, periodically will branch into
     // A0-A3, B0-B3, C0-C3 tasks
     // Frequency of this branching is set in setupDevice routine:
-    EPWM_forceTripZoneEvent(INV_PWM1_BASE, EPWM_TZ_FORCE_EVENT_OST);
-    EPWM_forceTripZoneEvent(INV_PWM2_BASE, EPWM_TZ_FORCE_EVENT_OST);
     while(1)
     {
         (*Alpha_State_Ptr)();   // jump to an Alpha state (A0,B0,...)
@@ -264,6 +265,7 @@ void main(void)
         // Using the double-underscore intrinsic forces the TMU hardware instruction!
             guiVrms_Volts_pu = __sqrt(sum_squares_ac_pu * 0.005f) ;
             guiVrms_Volts =guiVrms_Volts_pu * VAC_MAX_SENSE;
+            gui_Idc = (sum_IDC_pu * 0.005f) * IDC_MAX_SENSE;
         }
     }
 }
@@ -277,6 +279,7 @@ interrupt void inverterISR(void)
     INV_Out_ACCurrent();
     INV_Out_ACVoltage();
     INV_DCVoltage();
+    INV_DCCurrent();
     //
     // Generate the RAMP angle
     
@@ -303,9 +306,9 @@ interrupt void inverterISR(void)
 
             //gv_lead_lag_out= DCL_runDF22_C1(&gv_lead_lag, gv_out);
             
-            invDutyPU = (gv_out + invVoRefInst) / (INV_DCV_sensed_pu * DC_TO_AC_SCALE_RATIO);
-            invDutyPU = (invDutyPU > (float32_t)(0.98)) ? (float32_t)(0.98) : invDutyPU;
-            invDutyPU = (invDutyPU < (float32_t)(-0.98)) ? (float32_t)(-0.98) : invDutyPU;
+            invDutyPU = (gv_out + INV_invACV_sensed_pu) / (INV_DCV_sensed_pu * DC_TO_AC_SCALE_RATIO);
+            invDutyPU = (invDutyPU > (float32_t)(0.8)) ? (float32_t)(0.8) : invDutyPU;
+            invDutyPU = (invDutyPU < (float32_t)(-0.8)) ? (float32_t)(-0.8) : invDutyPU;
         }
         else
         {
@@ -315,11 +318,14 @@ interrupt void inverterISR(void)
     }
     //ac calculation
     temp_sum_squares_ac_pu += (INV_invACV_sensed_pu * INV_invACV_sensed_pu);
+    temp_sum_IDC_pu += INV_DCI_sensed_pu;
     sample_counter++;
     if(sample_counter >= 200)
     {
         sum_squares_ac_pu = temp_sum_squares_ac_pu; 
+        sum_IDC_pu = temp_sum_IDC_pu;
         temp_sum_squares_ac_pu = 0.0f; 
+        temp_sum_IDC_pu = 0.0f;
         sample_counter = 0;
         data_ready_flag = true;
     }
@@ -890,7 +896,7 @@ void setupBoardProtection( float32_t current_limit, float32_t current_max_sense)
 {
 //Note on F28004x there is an additional MUX on the CMPSS , configured in the analogsysctrl
     ASysCtl_selectCMPHPMux(II_SENSE_CMPSS_ASYSCTRL_CMPHPMUX, II_SENSE_CMPSS_ASYSCTRL_MUX_VALUE);
-    ASysCtl_selectCMPLPMux(II_SENSE_CMPSS_ASYSCTRL_CMPLPMUX, II_SENSE_CMPSS_ASYSCTRL_MUX_VALUE);
+
     setupCMPSS(II_SENSE_CMPSS_BASE, current_limit, current_max_sense);
     // Enable Muxes for ored input of CMPSS1H and 1L,
     XBAR_setEPWMMuxConfig(XBAR_TRIP4,II_SENSE_XBAR_MUX_VAL);
@@ -934,6 +940,11 @@ void setupBoardProtection( float32_t current_limit, float32_t current_max_sense)
     EPWM_setTripZoneAction(INV_PWM2_BASE, EPWM_TZ_ACTION_EVENT_TZB,
                            EPWM_TZ_ACTION_LOW);
 
+    DEVICE_DELAY_US(500); 
+
+    // Re-clear the CMPSS internal latch after settling
+    CMPSS_clearFilterLatchHigh(II_SENSE_CMPSS_BASE);
+
     // Clear any spurious trip
     EPWM_clearTripZoneFlag(INV_PWM1_BASE,(EPWM_TZ_FLAG_OST |
                                           EPWM_TZ_FLAG_DCAEVT1|
@@ -941,6 +952,8 @@ void setupBoardProtection( float32_t current_limit, float32_t current_max_sense)
     EPWM_clearTripZoneFlag(INV_PWM2_BASE,(EPWM_TZ_FLAG_OST |
                                           EPWM_TZ_FLAG_DCAEVT1|
                                           EPWM_TZ_FLAG_DCBEVT1));
+    EPWM_clearTripZoneFlag(INV_PWM1_BASE, EPWM_TZ_FLAG_CBC);
+    EPWM_clearTripZoneFlag(INV_PWM2_BASE, EPWM_TZ_FLAG_CBC);
 
     EPWM_forceTripZoneEvent(INV_PWM1_BASE,EPWM_TZ_FORCE_EVENT_OST);
     EPWM_forceTripZoneEvent(INV_PWM2_BASE,EPWM_TZ_FORCE_EVENT_OST);
@@ -955,8 +968,7 @@ void setupCMPSS(uint32_t base1, float32_t current_limit, float32_t current_max_s
     CMPSS_configDAC(base1, CMPSS_DACVAL_SYSCLK | CMPSS_DACREF_VDDA | CMPSS_DACSRC_SHDW);
 
     //Set DAC to H~75% and L ~25% values
-    CMPSS_setDACValueHigh(base1, 2048+(int16_t)((float32_t)current_limit*(float32_t)2048.0/(float32_t)current_max_sense));
-    CMPSS_setDACValueLow(base1, 2048-(int16_t)((float32_t)current_limit*(float32_t)2048.0/(float32_t)current_max_sense));
+    CMPSS_setDACValueHigh(base1, (int16_t)((float32_t)current_limit*(float32_t)4095.0/(float32_t)current_max_sense));
 
     // Make sure the asynchronous path compare high and low event
     // does not go to the OR gate with latched digital filter output
@@ -964,26 +976,19 @@ void setupCMPSS(uint32_t base1, float32_t current_limit, float32_t current_max_s
     // comparator oputput is "not" inverted for high compare event
     CMPSS_configHighComparator(base1, CMPSS_INSRC_DAC );
 
-    // Comparator output is inverted for for low compare event
-    CMPSS_configLowComparator(base1, CMPSS_INSRC_DAC | CMPSS_INV_INVERTED);
-
-    CMPSS_configFilterHigh(base1,2,10,7);
-    CMPSS_configFilterLow(base1,2,10,7);
+    CMPSS_configFilterHigh(base1, 2, 30, 25);
 
     //Reset filter logic & start filtering
     CMPSS_initFilterHigh(base1);
-    CMPSS_initFilterLow(base1);
 
     // Configure CTRIPOUT path
     CMPSS_configOutputsHigh(base1, CMPSS_TRIPOUT_FILTER | CMPSS_TRIP_FILTER);
-    CMPSS_configOutputsLow(base1, CMPSS_TRIPOUT_FILTER | CMPSS_TRIP_FILTER);
 
     //Comparator hysteresis control , set to 2x typical value
     CMPSS_setHysteresis(base1, 2);
 
     // Clear the latched comparator events
     CMPSS_clearFilterLatchHigh(base1);
-    CMPSS_clearFilterLatchLow(base1);
 }
 //
 // End of File

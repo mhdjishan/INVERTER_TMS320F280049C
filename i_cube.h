@@ -14,13 +14,14 @@
 #define INV_DEADBAND_PWM_COUNT (int)((float)INV_DEADBAND_US*(float)PWMSYSCLOCK_FREQ*(float)0.000001)
 
 #define VAC_MAX_SENSE 495.0f
-#define VDCBUS_MAX_SENSE 42.3f
+#define VDCBUS_MAX_SENSE 44.4f
 #define VDCBUS_MIN 10.8f
 #define VDCBUS_MAX 14.4f
 #define I_MAX_SENSE 20.16f
-#define I_TRIP_LIMIT 10.0f
+#define I_TRIP_LIMIT 80.0f // starting spike und so ith mattendi varum may 2 limit needed 
+#define IDC_MAX_SENSE 109.561f
 #define VAC_TYPICAL 220.0f
-#define TURNS_RATIO 33.181818f
+#define TURNS_RATIO 42.35209f
 #define DC_TO_AC_SCALE_RATIO ((VDCBUS_MAX_SENSE * TURNS_RATIO) / VAC_MAX_SENSE)
 
 #define AC_FREQ 50
@@ -35,9 +36,9 @@
 #define	CNTRL_ISR_FREQ_RATIO	1
 
 #define PI_VALUE            3.141592653589
-#define KPV_1H        		0.15 
-#define KIV_1H        		500
-#define WRCV_1H        		0.00628 
+#define KPV_1H        		0.75 
+#define KIV_1H        		100
+#define WRCV_1H        		3.14159   //1.256637
 // we cannot tune harmonics until the fundamental 50Hz is perfectly stable.
 #define KIV_3H        		0.0
 #define WRCV_3H        		0.031415
@@ -125,10 +126,10 @@
 #define II_SENSE_CMPSS_BASE             	CMPSS3_BASE
 #define II_SENSE_CMPSS_ASYSCTRL_CMPHPMUX	ASYSCTL_CMPHPMUX_SELECT_3
 #define II_SENSE_CMPSS_ASYSCTRL_CMPLPMUX	ASYSCTL_CMPLPMUX_SELECT_3
-#define II_SENSE_CMPSS_ASYSCTRL_MUX_VALUE	1
+#define II_SENSE_CMPSS_ASYSCTRL_MUX_VALUE	0
 
 #define II_SENSE_XBAR_MUX               XBAR_MUX04
-#define II_SENSE_XBAR_MUX_VAL           XBAR_EPWM_MUX04_CMPSS3_CTRIPH_OR_L
+#define II_SENSE_XBAR_MUX_VAL           XBAR_EPWM_MUX04_CMPSS3_CTRIPH
 
 #define INV_ISR_TRIG_PWM_BASE  	 		EPWM1_BASE
 #define INV_ISR		                	INT_EPWM1
@@ -206,6 +207,7 @@ extern float32_t guiPowerFactor;
 extern float32_t guiVA;
 extern float32_t guiFreqAvg;
 extern float32_t guiVema;
+extern float32_t gui_Idc;
 
 // Variables used to calibrate measurement offsets
 //Offset filter coefficient K1: 0.05/(T+0.05);
