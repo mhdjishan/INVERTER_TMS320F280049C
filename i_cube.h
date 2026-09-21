@@ -14,15 +14,21 @@
 #define INV_DEADBAND_PWM_COUNT (int)((float)INV_DEADBAND_US*(float)PWMSYSCLOCK_FREQ*(float)0.000001)
 
 #define VAC_MAX_SENSE 495.0f
-#define VDCBUS_MAX_SENSE 44.4f
-#define VDCBUS_MIN 10.8f
+#define VDCBUS_MAX_SENSE 46.1f
+#define VDCBUS_MIN 10.0f
 #define VDCBUS_MAX 14.4f
+
 #define I_MAX_SENSE 20.16f
+#define PEAK_IAC_MAX_LIMIT 6.36396f // 4.5 * 1.414 
+
 #define I_TRIP_LIMIT 80.0f // starting spike und so ith mattendi varum may 2 limit needed 
 #define IDC_MAX_SENSE 109.561f
+#define I_TRIP_Test_LIMIT 40.0f
+
 #define VAC_TYPICAL 220.0f
 #define TURNS_RATIO 42.35209f
 #define DC_TO_AC_SCALE_RATIO ((VDCBUS_MAX_SENSE * TURNS_RATIO) / VAC_MAX_SENSE)
+#define EMAVG_MACRO(in, out, multiplier) out = ((in - out) * multiplier) + out;
 
 #define AC_FREQ 50
 #define UNIVERSAL_GRID_MAX_VRMS 230
@@ -195,6 +201,7 @@ extern volatile float32_t voltage_error;
 // Display Values
 //
 extern float32_t guiVbus;
+extern float32_t guiVbus_ema;
 extern float32_t guiACFreq;
 extern float32_t guiPrms;
 extern float32_t guiIrms;
@@ -226,6 +233,8 @@ extern int16_t closeVLoopInv, clearInvTrip, rlyConnect;
 extern float32_t invSine, invSinePrev;
 extern int16_t zeroCrossDetectFlag;
 extern volatile int16_t period;
+extern uint16_t guiInvStart;
+extern uint16_t guiInvStop;
 
 //
 // Sine analyzer block for RMS Volt, Curr and Power measurements
@@ -236,8 +245,20 @@ enum enum_boardStatus {
     boardStatus_NoFault = 1,
     boardStatus_OverCurrentTrip = 2,
     boardStatus_EmulatorStopTrip = 3,
+    boardStatus_DCoverVoltageTrip = 4,
+    boardStatus_DCunderVoltageTrip = 5,
+    boardStatus_ACoverCurrentTrip = 6,
 };
 extern enum enum_boardStatus boardStatus;
+
+enum enum_boardState {
+    boardState_InverterOFF = 0,
+    boardState_CheckDCBus = 1,
+    boardState_RlyConnect = 2,
+    boardState_InverterON = 3,
+    boardState_TripCondition = 4,
+};
+extern enum enum_boardState boardState = boardState_InverterOFF ;
 
 //
 // function prototypes
@@ -396,6 +417,64 @@ static inline void closeRelay(void)
 static inline void openRelay(void)
 {
     GPIO_writePin(GPIO_RELAY,0);
+}
+
+// //temperay for testing purpose only
+// static inline void setDynamicCurrentLimit(float32_t new_limit_amps, float32_t max_sense_amps)
+// {
+//     // Calculate new 12-bit DAC value based on unidirectional DC math
+//     uint16_t dac_val = (uint16_t)((new_limit_amps / max_sense_amps) * 4095.0f);
+    
+//     // Prevent 12-bit overflow
+//     if(dac_val > 4095) 
+//     {
+//         dac_val = 4095;
+//     }
+
+//     // Update the High Comparator DAC on the fly
+//     CMPSS_setDACValueHigh(II_SENSE_CMPSS_BASE, dac_val);
+// }
+
+static inline void DC_UnderVoltageProtection()
+{
+    if(guiVbus_ema <= VDCBUS_MIN)
+    {
+        EPWM_forceTripZoneEvent(INV_PWM1_BASE,EPWM_TZ_FORCE_EVENT_OST);
+        EPWM_forceTripZoneEvent(INV_PWM2_BASE,EPWM_TZ_FORCE_EVENT_OST);
+        boardStatus = boardStatus_DCunderVoltageTrip;
+        boardState = boardState_InverterOFF;
+            rlyConnect = 0;
+            invVoRef = 0;
+            guiInvStart = 0 ;
+    }
+}
+
+static inline void DC_OverVoltageProtection()
+{
+    if(guiVbus >= VDCBUS_MAX)
+    {
+        EPWM_forceTripZoneEvent(INV_PWM1_BASE,EPWM_TZ_FORCE_EVENT_OST);
+        EPWM_forceTripZoneEvent(INV_PWM2_BASE,EPWM_TZ_FORCE_EVENT_OST);
+        boardStatus = boardStatus_DCoverVoltageTrip;
+        boardState = boardState_InverterOFF;
+            rlyConnect = 0;
+            invVoRef = 0;
+            guiInvStart = 0 ;
+    }
+}
+
+static inline void AC_OverCurrentProtection()
+{
+    if(guiIi >= PEAK_IAC_MAX_LIMIT)
+    {
+        EPWM_forceTripZoneEvent(INV_PWM1_BASE,EPWM_TZ_FORCE_EVENT_OST);
+        EPWM_forceTripZoneEvent(INV_PWM2_BASE,EPWM_TZ_FORCE_EVENT_OST);
+        boardStatus = boardStatus_ACoverCurrentTrip;
+        boardState= boardState_TripCondition;
+            rlyConnect = 0;
+            invVoRef = 0;
+            guiInvStart = 0 ;
+    }
 }
 
 #endif

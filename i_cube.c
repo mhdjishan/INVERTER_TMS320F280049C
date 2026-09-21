@@ -27,15 +27,6 @@ uint16_t gpio_value;
 uint16_t guiInvStop;
 int16_t slewState;
 
-enum enum_boardState {
-    boardState_InverterOFF = 0,
-    boardState_CheckDCBus = 1,
-    boardState_RlyConnect = 2,
-    boardState_InverterON = 3,
-    boardState_TripCondition = 4,
-};
-enum enum_boardState boardState = boardState_InverterOFF;
-
 // extern to access tables in ROM
 extern long FPUsinTable[];
 
@@ -71,6 +62,7 @@ volatile float32_t voltage_error;
 
 // Display Values
 float32_t guiVbus;
+float32_t guiVbus_ema;
 float32_t guiACFreq;
 float32_t guiPrms;
 float32_t guiIrms;
@@ -315,6 +307,9 @@ interrupt void inverterISR(void)
             invDutyPU = 0;
         }
         updateInverterPWM(INV_PWM1_BASE,INV_PWM2_BASE, invDutyPU);
+        DC_UnderVoltageProtection();
+        DC_OverVoltageProtection();
+        AC_OverCurrentProtection();
     }
     //ac calculation
     temp_sum_squares_ac_pu += (INV_invACV_sensed_pu * INV_invACV_sensed_pu);
@@ -333,7 +328,8 @@ interrupt void inverterISR(void)
     invDutyPUPrev = invDutyPU;
     guiVbus = INV_DCV_sensed_pu * VDCBUS_MAX_SENSE; 
     guiVo = INV_invACV_sensed_pu * VAC_MAX_SENSE;
-    guiIi = INV_invACI_sensed_pu*I_MAX_SENSE;
+    guiIi = INV_invACI_sensed_pu * I_MAX_SENSE;
+    EMAVG_MACRO(guiVbus, guiVbus_ema, (float32_t)0.05);
     //
     // Calculate RMS input voltage and input frequency
     sine_mains.i = INV_invACI_sensed_pu;
@@ -428,7 +424,7 @@ void B2(void)
     switch(boardState)
     {
         case boardState_InverterOFF:
-            if (InvStart == 1)
+            if (GPIO_readPin(GPIO_INV_SWITCH) == 1)
                 {
                     InvStart = 0;
                     boardState = boardState_CheckDCBus;
@@ -477,13 +473,6 @@ void B2(void)
                     rlyConnect = 0;
                     closeVLoopInv = 0;
                 }
-            if(boardStatus==boardStatus_OverCurrentTrip ||
-               boardStatus== boardStatus_EmulatorStopTrip)
-            {
-                boardState= boardState_TripCondition;
-                guiInvStart = 0 ;
-                boardState = boardState_InverterOFF;
-            }
             break;
         case boardState_TripCondition: break;
     }
@@ -494,6 +483,7 @@ void initGlobalVariables(void)
 {
     // Gui Variables
     guiVbus = 0;
+    guiVbus_ema = 0;
     guiACFreq = 0;
     guiPrms = 0;
     guiIrms = 0;
@@ -595,25 +585,21 @@ void updateBoardStatus(void)
            (EPWM_getTripZoneFlagStatus(INV_PWM2_BASE)&EPWM_TZ_INTERRUPT_DCAEVT1)!=0)
         {
             boardStatus = boardStatus_OverCurrentTrip;
-            if(closeVLoopInv==1)
-            {
-                rlyConnect = 0;
-                openRelay();
-                invVoRef = 0;
-            }
+            boardState= boardState_TripCondition;
+            rlyConnect = 0;
+            openRelay();
+            invVoRef = 0;
+            guiInvStart = 0 ;
 
         }
         else if((EPWM_getTripZoneFlagStatus(INV_PWM1_BASE)&EPWM_TZ_INTERRUPT_CBC)!=0 || (EPWM_getTripZoneFlagStatus(INV_PWM2_BASE)&EPWM_TZ_INTERRUPT_CBC)!=0)
         {
             boardStatus = boardStatus_EmulatorStopTrip;
+            boardState= boardState_TripCondition;
             rlyConnect = 0;
             openRelay();
             invVoRef = 0;
-        }
-        else if ((EPWM_getTripZoneFlagStatus(INV_PWM1_BASE)& EPWM_TZ_INTERRUPT_OST)!=0 &&
-                 (EPWM_getTripZoneFlagStatus(INV_PWM2_BASE)&EPWM_TZ_INTERRUPT_OST)!=0 )
-        {
-            boardStatus = boardStatus_Idle;
+            guiInvStart = 0 ;
         }
     }
 }
@@ -976,7 +962,7 @@ void setupCMPSS(uint32_t base1, float32_t current_limit, float32_t current_max_s
     // comparator oputput is "not" inverted for high compare event
     CMPSS_configHighComparator(base1, CMPSS_INSRC_DAC );
 
-    CMPSS_configFilterHigh(base1, 2, 30, 25);
+    CMPSS_configFilterHigh(base1, 2, 32, 32);
 
     //Reset filter logic & start filtering
     CMPSS_initFilterHigh(base1);
